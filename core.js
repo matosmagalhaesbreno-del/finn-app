@@ -287,6 +287,52 @@
     return { total: r.entradas, salario: c.salario || 0, vendas: c.vendas || 0, pix: c.pix_recebido || 0, beneficios: c.beneficios || 0, outros: r2(r.entradas - (c.salario || 0) - (c.vendas || 0) - (c.pix_recebido || 0) - (c.beneficios || 0)) };
   }
 
+  /* ---------- dia do pagamento (2.0) ---------- */
+  // feriados nacionais, para achar o "Xº dia útil" (segunda a sexta, sem feriado): os fixos e os que dependem da Páscoa
+  function pascoa(a) { // algoritmo de Meeus/Jones/Butcher
+    const b = a % 19, c = Math.floor(a / 100), d = a % 100, e = Math.floor(c / 4), f = c % 4, g = Math.floor((c + 8) / 25), h = Math.floor((c - g + 1) / 3);
+    const i = (19 * b + c - e - h + 15) % 30, k = Math.floor(d / 4), l = d % 4, m = (32 + 2 * f + 2 * k - i - l) % 7, n = Math.floor((b + 11 * i + 22 * m) / 451);
+    const x = i + m - 7 * n + 114;
+    return `${a}-${pad(Math.floor(x / 31))}-${pad((x % 31) + 1)}`;
+  }
+  const _feriados = {};
+  function feriados(ano) {
+    if (_feriados[ano]) return _feriados[ano];
+    const p = pascoa(ano);
+    const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].map(d => `${ano}-${d}`);
+    // carnaval (segunda e terça), sexta-feira santa e corpus christi: os bancos não abrem
+    return (_feriados[ano] = new Set([...fixos, addDias(p, -48), addDias(p, -47), addDias(p, -2), addDias(p, 60)]));
+  }
+  const ehDiaUtil = iso => { const w = new Date(iso + 'T12:00:00').getDay(); return w > 0 && w < 6 && !feriados(Number(iso.slice(0, 4))).has(iso); };
+  function diaUtil(ym, n) { // o n-ésimo dia útil do mês
+    let d = ym + '-01', k = 0;
+    while (d.slice(0, 7) === ym) { if (ehDiaUtil(d) && ++k >= n) return d; d = addDias(d, 1); }
+    return fimDoMes(ym);
+  }
+  const diaNoMesR = (ym, dia) => `${ym}-${pad(Math.min(Math.max(1, Number(dia) || 1), Number(fimDoMes(ym).slice(8))))}`;
+  const dataDaRenda = (r, ym) => r.diaUtil ? diaUtil(ym, Number(r.diaUtil)) : r.dia ? diaNoMesR(ym, r.dia) : null;
+  // quando entra o próximo dinheiro: pelo dia informado em Renda; se não informou, pelo dia em que o salário costuma cair no extrato
+  function proximoPagamento(D, h = hoje()) {
+    const ym = h.slice(0, 7), meses = [ym, mesSeguinte(ym)];
+    const entrouHoje = (D.transacoes || []).some(t => t.data === h && t.tipo === 'entrada' && t.categoria === 'salario' && conta(t));
+    const cabe = d => d && (d > h || (d === h && !entrouHoje));
+    const cands = [];
+    for (const r of (D.renda || []).filter(x => x.ativa !== false && (x.dia || x.diaUtil))) {
+      const d = meses.map(m => dataDaRenda(r, m)).find(cabe);
+      if (d) cands.push({ data: d, nome: r.nome || 'Salário', valor: Number(r.valor) || 0, fonte: 'informado', diaUtil: r.diaUtil || null, dia: r.diaUtil ? null : r.dia });
+    }
+    if (!cands.length) {
+      const sal = (D.transacoes || []).filter(t => t.tipo === 'entrada' && t.categoria === 'salario' && conta(t) && t.data >= addDias(h, -100) && t.valor >= 100);
+      if (sal.length) {
+        const dias = sal.map(t => Number(t.data.slice(8))).sort((a, b) => a - b), dia = dias[Math.floor(dias.length / 2)];
+        const d = meses.map(m => diaNoMesR(m, dia)).find(cabe);
+        const ult = sal.reduce((a, b) => (a.data > b.data ? a : b));
+        if (d) cands.push({ data: d, nome: 'Salário', valor: ult.valor, fonte: 'extrato', dia });
+      }
+    }
+    return cands.sort((a, b) => a.data.localeCompare(b.data))[0] || null;
+  }
+
   /* ---------- saldos ---------- */
   // saldo ao vivo: o banco só deixa a Belvo atualizar o saldo oficial umas 8 vezes por mês; no resto do tempo o
   // Jarvis soma ao último saldo oficial as movimentações que chegaram depois dele (é só uma estimativa, marcada assim)
@@ -308,6 +354,38 @@
       return v.novas ? { ...c, saldoOficial: c.saldo, saldo: v.saldo, estimado: true, novasDepois: v.novas } : c;
     });
     return { total: r2(soma(contas, c => c.saldo)), contas, estimado: contas.some(c => c.estimado), atualizado: contas.map(c => c.atualizadoEm).filter(Boolean).sort().pop() || null };
+  }
+
+  /* ---------- saldos de 31/12 (2.0): para a declaração do Imposto de Renda ---------- */
+  // no dia 31/12 guarda (e vai atualizando) os saldos das contas; se o app só abrir em janeiro, calcula o de 31/12
+  // tirando do saldo do banco o que entrou e saiu depois da virada. Só contas correntes e poupanças.
+  function saldoAnual(D, agora = new Date()) {
+    const h = isoDe(agora), ano = Number(h.slice(0, 4));
+    const contas = (D.contas || []).filter(c => c.tipo === 'corrente' || c.tipo === 'poupanca');
+    if (!contas.length) return null;
+    const fonte = h.slice(5) === '12-31' ? 'dia' : h.slice(5, 7) === '01' ? 'calculado' : null;
+    if (!fonte) return null;
+    const alvo = fonte === 'dia' ? ano : ano - 1, fim = `${alvo}-12-31`, id = 'sa-' + alvo;
+    const lista = (D.saldosAno = Array.isArray(D.saldosAno) ? D.saldosAno : []);
+    const ja = lista.find(x => x.id === id);
+    if (ja && fonte === 'calculado') return null; // janeiro: só calcula se não guardou nada no dia 31
+    const itens = contas.map(c => {
+      if (fonte === 'dia') return { banco: c.banco, tipo: c.tipo, chave: c.chave || '', saldo: saldoAoVivo(D, c).saldo };
+      const ref = String(c.atualizadoEm || ''), dRef = ref.slice(0, 10) || h;
+      let v = Number(c.saldo) || 0, ligadas = 0;
+      for (const t of D.transacoes || []) {
+        if (!c.chave || t.conta !== c.chave || t.ignorar || t.data <= fim) continue;
+        const antesDoSaldo = t.hora && ref ? t.hora <= ref : t.data <= dRef;
+        if (!antesDoSaldo) continue; // o banco ainda não tinha contado essa
+        v -= t.tipo === 'entrada' ? t.valor : -t.valor; ligadas++;
+      }
+      return { banco: c.banco, tipo: c.tipo, chave: c.chave || '', saldo: r2(v), ajustes: ligadas };
+    });
+    const total = r2(soma(itens, x => x.saldo));
+    if (ja && JSON.stringify(ja.contas) === JSON.stringify(itens)) return null;
+    const reg = { id, ano: alvo, em: agora.toISOString(), fonte, contas: itens, total };
+    if (ja) Object.assign(ja, reg); else lista.push(reg);
+    return reg;
   }
 
   /* ---------- orçamentos ---------- */
@@ -332,7 +410,10 @@
       }
     }
     const r = resumoMes(D, ym);
-    if (r.nSaidas && r.resultado < 0) out.push({ nivel: 'medio', id: 'neg-' + ym, titulo: `Saiu ${dinheiro(-r.resultado)} a mais do que entrou`, texto: `Em ${nomeMes(ym)} entraram ${dinheiro(r.entradas)} e saíram ${dinheiro(r.saidas)}.` });
+    // no começo do mês, com o salário ainda por cair neste mês, "saiu mais do que entrou" é só barulho
+    const pgM = ym === hoje().slice(0, 7) ? proximoPagamento(D) : null;
+    const salarioPorVir = !!(pgM && pgM.data.slice(0, 7) === ym && pgM.data > hoje() && !r.entradasPorCategoria.salario);
+    if (r.nSaidas && r.resultado < 0 && !salarioPorVir) out.push({ nivel: 'medio', id: 'neg-' + ym, titulo: `Saiu ${dinheiro(-r.resultado)} a mais do que entrou`, texto: `Em ${nomeMes(ym)} entraram ${dinheiro(r.entradas)} e saíram ${dinheiro(r.saidas)}.` });
     for (const o of orcamentos(D, ym)) {
       if (o.pct >= 1) out.push({ nivel: 'medio', id: 'orc-' + o.id, titulo: `${o.nome}: limite estourado`, texto: `Gastou ${dinheiro(o.gasto)} de ${dinheiro(o.limite)} este mês.` });
       else if (o.pct >= 0.8) out.push({ nivel: 'baixo', id: 'orc-' + o.id, titulo: `${o.nome}: ${Math.round(o.pct * 100)}% do limite`, texto: `Restam ${dinheiro(o.resta)} até o fim do mês.` });
@@ -471,7 +552,8 @@
   const COLECOES = ['contas', 'transacoes', 'renda', 'orcamentos', 'metas', 'planos', 'regras', 'chat', 'perfil', 'fixas', 'faturas',
     'tarefas', 'agenda', 'emails', 'briefings', 'atalhos', 'notas', 'biblioteca',
     'compras', 'mercados', 'idas', 'encartes', 'notasFiscais', 'precosSite', 'precos', 'pedidosMercado', 'habitos', 'checkins',
-    'sinais']; // sinais: recados pequenos entre o PC e o iPhone (ex.: "atualiza os bancos"; quando cada banco foi lido)
+    'sinais', // sinais: recados pequenos entre o PC e o iPhone (ex.: "atualiza os bancos"; quando cada banco foi lido)
+    'saldosAno']; // 2.0: saldos de 31/12 de cada ano, para o Imposto de Renda
   function vazio() { const D = { apagados: {} }; COLECOES.forEach(c => D[c] = []); perfil(D); return D; }
   function normaliza(D) {
     D = D || {};
@@ -496,6 +578,7 @@
     GRUPOS, ORDEM_GRUPOS, CATS, CAT, grupoDe, perfil, categorizar, recategorizar, nomeCurto, chaveLoja, preparar, conta,
     noPeriodo, datasDisponiveis, mesesDisponiveis, resumo, resumoMes, resumo30, contasFixas, rendaMensal, rendaDetectada, saldos, saldoAoVivo,
     orcamentos, alertas, rendaBase, tipico30, avulsasGrandes, medias, projecao, planoSugerido, incorporar, digital, COLECOES, vazio, normaliza, csv,
+    pascoa, feriados, ehDiaUtil, diaUtil, proximoPagamento, saldoAnual,
   };
   G.Finn = API;
   if (typeof module !== 'undefined') module.exports = API;
