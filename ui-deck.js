@@ -22,6 +22,7 @@
     escudo: '<path d="M12 3.5 19.5 6v5.5c0 4.5-3.2 8-7.5 9-4.3-1-7.5-4.5-7.5-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
     fone: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6" rx="1.5"/>',
     wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.2v.1"/>',
+    telapc: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20h7M12 16.5V20"/><path d="m10.2 7.6 4.6 3.1-2 .4-.9 1.9z" fill="currentColor"/>',
   });
   EXT.titulos.deck = 'Deck do celular';
 
@@ -103,6 +104,22 @@
         : '<p class="muted">Nenhum celular pareado ainda. Use o QR code ao lado.</p>'}
       <p class="muted pequeno">Removeu um aparelho? Ele para de controlar o PC na hora e precisa parear de novo.</p></section>`;
   }
+  // Tela do PC no celular (1.8): ver e mexer no PC pelo iPhone, como um AnyDesk, mas só na rede de casa
+  const MODOS_TELA = [['off', 'Desligado'], ['ver', 'Só ver'], ['controlar', 'Ver e mexer']];
+  function cardTela(st) {
+    const ui = U(), modo = st.telaModo || 'off', t = st.tela || {};
+    const agora = t.ativa ? `<div class="belvo-status dk-tela-agora"><span class="ponto-verde erro"></span><div><b>${esc(t.aparelho || 'Um celular')} ${t.modo === 'controlar' ? 'está controlando' : 'está vendo'} o monitor ${esc(String(t.monitor || 1))} agora</b><small>${t.fps ? `${String(t.fps).replace('.', ',')} quadros por segundo${t.kbps ? ` · ${t.kbps > 1000 ? (t.kbps / 1000).toFixed(1).replace('.', ',') + ' Mbit/s' : t.kbps + ' kbit/s'}` : ''}` : 'conectando…'}${t.fonte === 'ajudante' ? ' · captura pelo ajudante do Windows' : ''}</small></div><button class="btn perigo" data-acao="dk-tela-parar">Parar agora</button></div>` : '';
+    const det = { off: 'Ninguém vê a tela deste PC pelo celular.', ver: 'Os celulares pareados podem ver a tela, mas não mexem em nada.', controlar: 'Os celulares pareados podem ver a tela e usar o mouse e o teclado deste PC.' }[modo];
+    return `<section class="card largo dk-tela"><div class="rot">${ui.ic('telapc')} Tela do PC no celular</div>
+      <p class="muted">Veja e mexa neste PC pelo iPhone, como um AnyDesk: toque para clicar, pinça para zoom, dois dedos para rolar e o teclado do celular para digitar. Abra pelo botão de tela no topo do deck do celular.</p>
+      <div class="seg largo dk-tela-modos" role="radiogroup" aria-label="Acesso à tela pelo celular">${MODOS_TELA.map(([v, n]) => `<button type="button" role="radio" aria-checked="${modo === v}" class="${modo === v ? 'on' : ''}" data-acao="dk-tela" data-v="${v}">${n}</button>`).join('')}</div>
+      <p class="muted pequeno dk-tela-det">${det}</p>${agora}
+      <ul class="dk-lista dk-tela-lista">
+        <li>${ui.ic('wifi')}<div><b>Só no Wi-Fi de casa</b><small>Nada passa pela internet: fora de casa não funciona (para isso o PC teria que ficar aberto para a internet, o que é bem mais arriscado).</small></div></li>
+        <li>${ui.ic('escudo')}<div><b>Você sempre sabe</b><small>Enquanto o celular estiver vendo, aparece um aviso no canto do monitor com o botão Parar. Nada da tela é gravado.</small></div></li>
+        <li>${ui.ic('celular')}<div><b>O que não dá para controlar</b><small>A tela de bloqueio, os avisos de segurança do Windows (UAC) e apps abertos como administrador: o Windows bloqueia o controle de longe nesses.</small></div></li>
+      </ul></section>`;
+  }
   function cardObs(st) {
     const ui = U(), o = st.obs || {}, c = st.obsCfg || {};
     const ok = st.ligado && o.conectado;
@@ -153,13 +170,14 @@
       ${item('wifi', 'Mesmo Wi-Fi', 'Se o roteador reiniciar e o endereço do PC mudar, escaneie o QR de novo. Para não mudar mais, reserve o IP do PC nas configurações do roteador.')}
       ${item('celular', 'Tela acesa', 'O deck pede para a tela do celular não apagar enquanto está aberto. Se apagar mesmo assim: Ajustes do iPhone → Tela e Brilho → Bloqueio Automático.')}
       ${item('celular', 'Deitado vira um Stream Deck', 'Gire o celular: as teclas ficam maiores, em linhas compridas, e o volume vira um fader ao lado. Se não girar, desligue o <b>Bloqueio de Rotação</b> na Central de Controle do iPhone.')}
+      ${item('telapc', 'Tela do PC no celular', 'Em <b>Tela do PC no celular</b>, escolha Só ver ou Ver e mexer. No celular, o botão de tela no topo mostra o PC: toque para clicar, segure para o botão direito, segure e arraste para arrastar, dois dedos para rolar e pinça para zoom. No modo mouse, o dedo vira um touchpad.')}
       ${item('celular', 'Janelas: o Alt+Tab no celular', 'O botão de janelas, ao lado do volume, mostra o que está aberto no PC: toque para trazer para a frente, nos números para mudar de monitor (o 1 é o principal; Identificar mostra o número em cada tela) e em Em janela, Tela cheia ou Minimizar. As miniaturas só passam pelo Wi-Fi de casa, só enquanto o painel está aberto, e dá para desligar nos ajustes do deck.')}
     </ul></section>`;
   }
   function telaDeck() {
     const st = ST.st;
     if (!st) { $('#tela').innerHTML = '<div class="grade deck-pc"><section class="card largo"><p class="muted">Carregando…</p></section></div>'; atualizar(); return; }
-    $('#tela').innerHTML = `<div class="grade deck-pc">${cardPrincipal(st)}${st.ligado ? cardAparelhos(st) : ''}${cardObs(st)}${cardDiscord(st)}${cardVerificar()}${cardDicas()}</div>`;
+    $('#tela').innerHTML = `<div class="grade deck-pc">${cardPrincipal(st)}${st.ligado ? cardAparelhos(st) : ''}${cardTela(st)}${cardObs(st)}${cardDiscord(st)}${cardVerificar()}${cardDicas()}</div>`;
     if (st.ligado) garantirCodigo();
   }
 
@@ -204,6 +222,14 @@
     ST.verificando = false; redesenharTela();
   };
   A['dk-obs-semsenha'] = () => salvarObs('');
+  A['dk-tela'] = async v => {
+    const st = ST.st || {}; if ((st.telaModo || 'off') === v) return;
+    if (v === 'controlar' && !U().certeza('Ligar "Ver e mexer"? Os celulares pareados com este deck vão poder usar o mouse e o teclado deste PC (só no Wi-Fi de casa). Você pode parar a qualquer momento pelo aviso que aparece na tela.')) return;
+    try { ST.st = await window.api.deckTela(v); U().aviso(v === 'off' ? 'Tela do PC desligada no celular' : v === 'ver' ? 'O celular pode ver a tela do PC' : 'O celular pode ver e mexer no PC'); }
+    catch (e) { U().aviso(amigavel(e), 'erro'); }
+    redesenharTela();
+  };
+  A['dk-tela-parar'] = async () => { ST.st = await window.api.deckTelaParar(); U().aviso('O celular parou de ver a tela'); redesenharTela(); };
 
   /* ---------- registro ---------- */
   EXT.telas.deck = telaDeck;
