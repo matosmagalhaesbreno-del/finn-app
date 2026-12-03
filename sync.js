@@ -122,9 +122,9 @@
       } catch (e) { this.marca('erro', /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'Sem internet no momento. Vou tentar de novo sozinho.' : e.message); }
       finally { this.ocupado = false; if (this.sujo && this.estado !== 'erro') { clearTimeout(this.t); this.t = setTimeout(() => this.ciclo(), 2000); } }
     },
-    iniciar(seg = 40) {
+    iniciar(seg = 40, { fundo = false } = {}) { // fundo: o PC segue sincronizando com o app na bandeja (o iPhone pede e recebe)
       this.ciclo();
-      clearInterval(this.ti); this.ti = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) this.ciclo(); }, seg * 1000);
+      clearInterval(this.ti); this.ti = setInterval(() => { if (fundo || typeof document === 'undefined' || !document.hidden) this.ciclo(); }, seg * 1000);
       if (typeof document !== 'undefined' && !this.ouvindo) {
         this.ouvindo = true;
         document.addEventListener('visibilitychange', () => { if (!document.hidden) this.ciclo(); });
