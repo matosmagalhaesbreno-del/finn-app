@@ -46,7 +46,7 @@
     const data = V.dataExtenso(F.hoje()).replace(/ de \d{4}$/, '');
     const climaH = c ? `<button class="clima-chip" data-acao="hj-clima" title="${esc(c.cidade)}: ${esc(c.desc)}, máx ${c.max}° e mín ${c.min}°" aria-label="Clima em ${esc(c.cidade)}: ${c.temp} graus, ${esc(c.desc)}">${ui.ic(c.ic)}<b>${c.temp}°</b><span>${esc(c.desc)}<small>máx ${c.max}° · mín ${c.min}°${c.chuva != null ? ` · chuva ${c.chuva}%` : ''}</small></span></button>`
       : `<button class="clima-chip vazio" data-acao="hj-clima">${ui.ic('solnuvem')}<span>${ST.climaErro ? 'Clima indisponível' : 'Clima…'}</span></button>`;
-    return `<div class="hoje-cab"><div class="hoje-ola"><small>${esc(data)}</small><h2>${ui.saudacao()}${p.nome ? ', ' + esc(p.nome) : ''}</h2></div>${climaH}</div>
+    return `<div class="hoje-cab"><div class="hoje-ola"><h2>${ui.saudacao()}${p.nome ? ', ' + esc(p.nome) : ''}</h2><small>${esc(data)}</small></div>${climaH}</div>
       <form class="pergunte" id="hj-perg"><span class="avatar">${ui.ic('finn')}</span><input id="hj-perg-txt" placeholder="Pergunte ao Jarvis…" enterkeyhint="send" autocomplete="off" aria-label="Pergunte ao Jarvis"><button class="enviar" type="submit" aria-label="Perguntar">${ui.ic('enviar')}</button></form>`;
   }
   function cardBriefing() {
@@ -105,6 +105,13 @@
     if (window.Contas && (D.fixas || []).length) {
       try { const p = window.Contas.painel(D); const i = p.atrasadas[0] || p.proxima; if (i) { const d = F.difDias(F.hoje(), i.vencimento); prox = `<button class="cf-proxima" data-ir="contas">${ui.ic('recibo')}<span><b>${esc(window.Contas.nomeFixa(i.fixa))}</b> ${d < 0 ? 'venceu' : d === 0 ? 'vence hoje' : d === 1 ? 'vence amanhã' : 'vence em ' + d + ' dias'} · ${dinheiro(i.valor)}</span>${ui.ic('dir')}</button>`; } } catch {}
     }
+    // 2.0: o Hoje abre com a mesma resposta do Resumo, o quanto dá para gastar hoje
+    const pg = ui.podeGastar ? ui.podeGastar() : null;
+    if (pg) return `<section class="card dinheiro-card pode"><div class="rot">Pode gastar hoje</div>
+      <div class="pode-valor">${(() => { const v = dinheiro(pg.porDia), k = v.lastIndexOf(','); return esc(v.slice(0, k)) + '<small>' + esc(v.slice(k)) + '</small>'; })()}</div>
+      <p class="pode-sub">${pg.sobraHoje >= 0 ? `Sobram <b>${dinheiro(pg.sobraHoje)}</b> hoje` : `Passou <b class="vermelho">${dinheiro(-pg.sobraHoje)}</b> hoje`} · ${s.estimado ? '≈\u00a0' : ''}${dinheiro(s.total)} nas contas</p>
+      ${pg.falta > 0 ? `<div class="pode-falta">O saldo não cobre as contas até o salário: faltam ${dinheiro(pg.falta)}.</div>` : ''}
+      ${prox}<div class="linha-btn"><button class="btn" data-tela="inicio">Ver finanças</button></div></section>`;
     return `<section class="card dinheiro-card"><div class="rot">${ui.ic('carteira')} Dinheiro</div>
       <div class="grande menor">${dinheiro(s.total)}<small>nas contas</small></div>
       <div class="linha-valor"><span>${esc(F.nomeMes(mes).replace(/ de \d{4}/, ''))}</span><b class="pequeno-val"><span class="verde">+${dinheiro(rm.entradas)}</span> · −${dinheiro(rm.saidas)}</b></div>
@@ -152,7 +159,7 @@
 
   function telaHoje() {
     const extras = (EXT.cartoesHoje || []).map(f => { try { return f() || ''; } catch (e) { console.error(e); return ''; } }).join('');
-    const h = `<div class="hoje">${cabecalho()}<div class="grade hoje-grade">${cardBriefing()}${cardAtencao()}${cardAgenda()}${cardTarefas()}${extras}${cardDinheiro()}${cardEmails()}${cardLicao()}${cardFerramentas()}</div></div>`;
+    const h = `<div class="hoje">${cabecalho()}<div class="grade hoje-grade">${cardDinheiro()}${cardBriefing()}${cardAtencao()}${cardAgenda()}${cardTarefas()}${extras}${cardEmails()}${cardLicao()}${cardFerramentas()}</div></div>`;
     $('#tela').innerHTML = h;
     if (!ST.clima && !ST.buscandoClima) buscarClima();
     briefingAutomatico();
