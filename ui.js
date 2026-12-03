@@ -6,7 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const PC = !!window.api;
-  const VERSAO = '1.9.0';
+  const VERSAO = '1.9.1';
   // módulos extras (ex.: a aba Contas) se registram aqui antes do ui.js rodar
   const EXT = window.FinnExt = window.FinnExt || {};
   for (const k of ['telas', 'folhas', 'acoes', 'titulos', 'icones']) EXT[k] = EXT[k] || {};
@@ -109,6 +109,21 @@
   }
   const saudacao = () => { const h = new Date().getHours(); return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
   const quando = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  const haQuanto = iso => { // "agora", "há 12 min", "há 3 h", "ontem 14:05", "28/11"
+    const t = Date.parse(iso); if (!t) return '';
+    const min = Math.round((Date.now() - t) / 60000);
+    if (min < 1) return 'agora';
+    if (min < 60) return `há ${min} min`;
+    if (min < 12 * 60) return `há ${Math.round(min / 60)} h`;
+    const d = new Date(t), ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
+    const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === new Date().toDateString()) return 'hoje ' + hm;
+    if (d.toDateString() === ontem.toDateString()) return 'ontem ' + hm;
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  };
+  // recados entre o PC e o iPhone (cada um é um registro à parte: um aparelho não apaga o recado do outro)
+  const sinal = id => (D.sinais || []).find(x => x.id === id) || null;
+  function porSinal(id, campos) { D.sinais = D.sinais || []; let r = sinal(id); if (!r) { r = { id }; D.sinais.push(r); } Object.assign(r, campos); return r; }
   const diaSemana = iso => { const d = new Date(iso + 'T12:00:00'); const t = d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long' }).replace('.', ''); return t.charAt(0).toUpperCase() + t.slice(1); };
   const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
 
@@ -190,11 +205,18 @@
       h += `<section class="card alertas largo"><div class="rot">Atenção</div><div class="alertas-grade">${mostra.map(a => `<div class="alerta n-${a.nivel}${a.ir ? ' toca' : ''}"${a.ir ? ` data-ir="${esc(a.ir)}" role="button" tabindex="0"` : ''}>${ic(a.ic || 'alerta')}<div><b>${esc(a.titulo)}</b><p>${esc(a.texto)}</p></div>${a.ir ? ic('dir', 'seta') : ''}</div>`).join('')}</div>${alertas.length > 3 ? `<button class="btn link" data-acao="alertas">${M.todosAlertas ? 'Mostrar menos' : `Ver mais ${alertas.length - 3}`}</button>` : ''}</section>`;
     }
     // saldo
+    const sb = sinal('bancos') || {}, porBanco = sb.porBanco || {};
+    const temBelvo = PC ? !!(M.belvo && M.belvo.conectado) : !!sb.lidosEm;
+    const linhaBanco = c => `<div class="banco-linha">${logoBanco(c.banco)}<span>${esc(c.banco)}${porBanco[c.banco] ? `<small>${esc(haQuanto(porBanco[c.banco]))}</small>` : ''}</span><b${c.estimado ? ` class="estimado" title="${esc(`Saldo do banco de ${quando(c.atualizadoEm)} mais ${c.novasDepois} movimentaç${c.novasDepois === 1 ? 'ão' : 'ões'} que chegaram depois`)}"` : ''}>${c.estimado ? '<i>≈</i>' : ''}${dinheiro(c.saldo)}</b></div>`;
+    const ultimo = Object.values(porBanco).sort().pop() || s.atualizado;
+    const estadoBancos = PC && M.bancosAtualizando ? '<span class="giro"></span> Atualizando os bancos…'
+      : !PC && M.pedidoBancos ? '<span class="giro"></span> Pedido enviado ao PC…'
+      : ultimo ? `Bancos lidos ${esc(haQuanto(ultimo))}${s.estimado ? ' · ≈ saldo ao vivo' : ''}` : '';
     h += `<section class="card saldo">
       <div class="rot">Saldo nas contas</div>
-      <div class="grande">${dinheiro(s.total)}</div>
-      <div class="bancos">${s.contas.map(c => `<div class="banco-linha">${logoBanco(c.banco)}<span>${esc(c.banco)}</span><b>${dinheiro(c.saldo)}</b></div>`).join('')}</div>
-      <div class="rodape-card">${s.atualizado ? 'Atualizado ' + quando(s.atualizado) : ''}${M.belvo && M.belvo.conectado ? ' · pela Belvo' : ''}</div>
+      <div class="grande">${s.estimado ? '<i class="aprox">≈</i>' : ''}${dinheiro(s.total)}</div>
+      <div class="bancos">${s.contas.map(linhaBanco).join('')}</div>
+      <div class="rodape-card rodape-bancos"><span>${estadoBancos}</span>${temBelvo && !(PC && M.bancosAtualizando) && !(!PC && M.pedidoBancos) ? `<button class="btn link mini" data-acao="bancos-atualizar">${ic('atualizar')} Atualizar</button>` : ''}</div>
     </section>`;
     // resultado do período
     const largura = r.entradas > 0 ? Math.min(100, r.saidas / r.entradas * 100) : (r.saidas ? 100 : 0);
@@ -472,7 +494,7 @@
       <div class="linha-btn">${semGit ? `<button class="btn pri" data-acao="belvo-github">${ic('banco')} Ligar o GitHub primeiro</button>` : `<button class="btn pri" data-acao="belvo-conectar">${ic('banco')} Conectar com a Belvo</button>`}</div>
       ${b.erro ? `<p class="erro-msg">${esc(b.erro)}</p>` : ''}${M.belvoDepois && semGit ? '<p class="muted pequeno">Assim que o GitHub ligar, a conexão com a Belvo começa sozinha.</p>' : ''}<p class="muted pequeno">É só leitura: o Jarvis não vê suas senhas e não movimenta dinheiro.</p>`;
     }
-    return `${lista}<div class="belvo-status"><span class="ponto-verde"></span><div><b>Conectado à Belvo</b><small>${(b.conexoes || []).map(c => esc(c.nome) + (c.status !== 'valid' ? ' (' + esc(c.status) + ')' : '')).join(' · ') || ''}</small><small>${b.ultimaLeitura ? 'Última leitura ' + quando(b.ultimaLeitura) : ''}${b.ultimaAtualizacao ? ' · bancos consultados ' + quando(b.ultimaAtualizacao) : ''}</small></div></div>
+    return `${lista}<div class="belvo-status"><span class="ponto-verde"></span><div><b>Conectado à Belvo</b><small>${(b.conexoes || []).map(c => esc(c.nome) + (c.status !== 'valid' ? ' (' + esc(c.status) + ')' : '')).join(' · ') || ''}</small><small>${b.ultimaLeitura ? 'Última leitura ' + quando(b.ultimaLeitura) : ''}${b.ultimaAtualizacao ? ' · bancos consultados ' + quando(b.ultimaAtualizacao) : ''}</small>${(b.conexoes || []).some(c => c.usoMes) ? `<small>Consultas este mês: ${(b.conexoes || []).map(c => esc(c.nome) + ' ' + (c.usoMes || 0)).join(' · ')} (o Open Finance permite 240 por banco; o Jarvis consulta a cada 3 h com o PC ligado)</small>` : ''}</div></div>
       ${b.erro ? `<p class="erro-msg">${esc(b.erro)}</p>` : ''}
       <div class="linha-btn"><button class="btn pri" data-acao="belvo-atualizar">${ic('atualizar')} Atualizar agora</button><button class="btn" data-acao="belvo-gerenciar">Adicionar ou remover bancos</button><button class="btn link perigo" data-acao="belvo-sair">Desconectar</button></div>
       <p class="muted pequeno">O Jarvis lê o que a Belvo já tem várias vezes ao dia e pede dados novos aos bancos uma vez por dia, para não gastar o limite mensal do Open Finance.</p>`;
@@ -708,6 +730,7 @@
       case 'belvo-conectar': belvoConectar(); break;
       case 'belvo-github': belvoPedirGithub(); break;
       case 'belvo-atualizar': belvoSincronizar({ consultarBancos: true, manual: true }); break;
+      case 'bancos-atualizar': atualizarBancos(); break;
       case 'belvo-gerenciar': window.api.abrirExterno('https://panorama.belvo.com/dashboard'); break;
       case 'belvo-sair': if (certeza('Desconectar o Jarvis da Belvo? Seus dados continuam aqui.')) { await window.api.belvoSair(); M.belvo = await window.api.belvoEstado(); desenhar(); } break;
       // celular
@@ -804,24 +827,87 @@
       await belvoSincronizar({ consultarBancos: false, primeira: true });
     } catch (e) { M.belvoOcupado = ''; M.belvo = { ...(M.belvo || {}), erro: e.message }; desenhar(); }
   }
-  async function belvoSincronizar({ consultarBancos = false, manual = false, primeira = false } = {}) {
+  // cada banco que responde já entra (os outros ainda estão sendo consultados)
+  let parcialLigado = false, novasParciais = 0;
+  function ligarParcial() {
+    if (parcialLigado || !PC || !window.api.aoBelvoParcial) return;
+    parcialLigado = true;
+    window.api.aoBelvoParcial(p => {
+      if (!p || !Array.isArray(p.transacoes)) return;
+      const r = F.incorporar(D, { transacoes: p.transacoes }, 'belvo');
+      if (p.banco && p.em) { const sb = sinal('bancos') || {}; porSinal('bancos', { porBanco: { ...(sb.porBanco || {}), [p.banco]: p.em } }); }
+      novasParciais += r.novas;
+      salvar(); redesenhar();
+      if (r.novas) aviso(`${p.banco}: ${r.novas} movimentaç${r.novas === 1 ? 'ão nova' : 'ões novas'}`);
+    });
+  }
+  async function belvoSincronizar({ consultarBancos = false, manual = false, primeira = false, auto = false } = {}) {
     if (!PC) return;
+    ligarParcial();
     const est = await window.api.belvoEstado(); M.belvo = est;
     if (!est.conectado) return;
-    if (manual || primeira) { M.belvoOcupado = consultarBancos ? 'Pedindo dados novos aos bancos (pode levar alguns minutos)…' : 'Lendo suas contas e movimentações…'; if (M.tela === 'ajustes') desenhar(); }
+    if (manual || primeira) { M.belvoOcupado = consultarBancos ? 'Pedindo dados novos a todos os bancos ao mesmo tempo…' : 'Lendo suas contas e movimentações…'; if (M.tela === 'ajustes') desenhar(); }
+    if (consultarBancos) { M.bancosAtualizando = true; if (M.tela === 'inicio') redesenhar(); }
+    novasParciais = 0;
     try {
       const ds = F.datasDisponiveis(D);
       const desde = primeira || !ds ? F.addDias(F.hoje(), -365) : F.addDias(est.ultimaLeituraData || ds.ultima, -10);
-      const pacote = await window.api.belvoPuxar({ desde, consultarBancos });
+      const pacote = await window.api.belvoPuxar({ desde, consultarBancos, auto });
       const res = F.incorporar(D, pacote, 'belvo');
+      const sb = sinal('bancos') || {};
+      porSinal('bancos', { lidosEm: new Date().toISOString(), porBanco: { ...(sb.porBanco || {}), ...(pacote.frescor || {}) } });
       salvar();
       M.belvo = await window.api.belvoEstado();
-      if (manual || primeira || res.novas) aviso(res.novas ? `${res.novas} movimentaç${res.novas === 1 ? 'ão nova' : 'ões novas'} dos bancos` : 'Tudo em dia com os bancos');
+      const novas = res.novas + novasParciais;
+      if (manual || primeira || res.novas) aviso(novas ? `${novas} movimentaç${novas === 1 ? 'ão nova' : 'ões novas'} dos bancos` : 'Tudo em dia com os bancos');
       if (pacote.avisos && pacote.avisos.length && (manual || primeira)) aviso(pacote.avisos[0]);
     } catch (e) {
       M.belvo = { ...(await window.api.belvoEstado()), erro: e.message };
       if (manual || primeira) aviso(e.message, 'erro');
-    } finally { M.belvoOcupado = ''; redesenhar(); }
+    } finally { M.belvoOcupado = ''; M.bancosAtualizando = false; redesenhar(); }
+  }
+  // quando consultar os bancos: o Open Finance limita quantas vezes por mês, então o Jarvis gasta com cuidado —
+  // a cada 3 h com o PC ligado, 1 h depois de acordar ou abrir, nada de madrugada, e na hora quando você pede
+  function bancosDevidos(est, motivo) {
+    if (motivo === 'pedido') return true;
+    if (new Date().getHours() < 6) return false;
+    const ult = est.ultimaAtualizacao ? Date.parse(est.ultimaAtualizacao) : 0;
+    return Date.now() - ult >= (motivo === 'acordou' || motivo === 'inicio' ? 3600e3 : 3 * 3600e3);
+  }
+  async function verificarBancos(motivo) {
+    if (!PC) return;
+    let est; try { est = await window.api.belvoEstado(); } catch { return; }
+    M.belvo = est;
+    if (!est.conectado) return;
+    const consultar = bancosDevidos(est, motivo);
+    const ler = consultar || !est.ultimaLeitura || Date.now() - Date.parse(est.ultimaLeitura) >= 3 * 3600e3;
+    if (ler) await belvoSincronizar({ consultarBancos: consultar, manual: false, auto: motivo !== 'pedido' });
+  }
+  function verPedidoBancos() { // o iPhone pediu para atualizar (o recado chega pela sincronização)
+    if (!PC) return;
+    const p = (sinal('pedido-bancos') || {}).em;
+    if (!p || typeof p !== 'string') return;
+    const visto = localStorage.getItem('jarvis-pedido-bancos') || '';
+    if (p <= visto) return;
+    localStorage.setItem('jarvis-pedido-bancos', p);
+    const ult = (M.belvo && M.belvo.ultimaAtualizacao) || '';
+    if (Date.now() - Date.parse(p) > 6 * 3600e3 || ult > p) return; // pedido antigo, ou já atualizou depois dele
+    verificarBancos('pedido');
+  }
+  const pedidoAtendido = () => { const p = (sinal('pedido-bancos') || {}).em, l = (sinal('bancos') || {}).lidosEm; return !!(p && l && l > p); };
+  function atualizarBancos() {
+    if (PC) return belvoSincronizar({ consultarBancos: true, manual: true });
+    porSinal('pedido-bancos', { em: new Date().toISOString() });
+    salvar();
+    M.pedidoBancos = Date.now();
+    aviso('Pedido enviado ao PC. As movimentações novas chegam em 1 ou 2 minutos.');
+    redesenhar();
+    clearTimeout(M.tPedidoBancos);
+    M.tPedidoBancos = setTimeout(() => {
+      if (!M.pedidoBancos || pedidoAtendido()) return;
+      M.pedidoBancos = 0; redesenhar();
+      aviso('O PC não respondeu. Ele precisa estar ligado com o Jarvis aberto (pode ser na bandeja, perto do relógio).', 'erro');
+    }, 4 * 60e3);
   }
 
   /* ---------- celular (PC) ---------- */
@@ -857,9 +943,14 @@
   function ligarNuvem(cfg) {
     N.cfg = cfg;
     N.dados = () => D;
-    N.aoReceber = novo => { S.aplicar(D, novo); F.normaliza(D); foto = S.fotografar(D); if (ganchos(D) && S.carimbar(D, foto)) N.mudou(); Plat.salvar(D); redesenhar(); };
+    N.aoReceber = novo => {
+      S.aplicar(D, novo); F.normaliza(D); foto = S.fotografar(D); if (ganchos(D) && S.carimbar(D, foto)) N.mudou(); Plat.salvar(D);
+      if (PC) verPedidoBancos();
+      else if (M.pedidoBancos && pedidoAtendido()) { M.pedidoBancos = 0; clearTimeout(M.tPedidoBancos); aviso('Bancos atualizados'); }
+      redesenhar();
+    };
     N.aoMudar = statusNuvem;
-    N.iniciar(PC ? 45 : 30);
+    N.iniciar(PC ? 45 : 30, { fundo: PC });
   }
 
   /* =====================================================================
@@ -919,15 +1010,10 @@
     // bancos
     if (PC) {
       M.belvo = await window.api.belvoEstado();
-      if (M.belvo.conectado) {
-        const precisaConsultar = !M.belvo.ultimaAtualizacao || (Date.now() - new Date(M.belvo.ultimaAtualizacao)) > 20 * 3600e3;
-        belvoSincronizar({ consultarBancos: precisaConsultar });
-      }
-      setInterval(async () => {
-        const e = await window.api.belvoEstado(); if (!e.conectado) return;
-        const precisa = !e.ultimaAtualizacao || (Date.now() - new Date(e.ultimaAtualizacao)) > 20 * 3600e3;
-        belvoSincronizar({ consultarBancos: precisa });
-      }, 3 * 3600e3);
+      ligarParcial();
+      verificarBancos('inicio').then(verPedidoBancos, verPedidoBancos);
+      setInterval(() => verificarBancos('tique'), 10 * 60e3); // a conta de "já está na hora?" é local: só consulta quando deve
+      window.api.aoAcordar && window.api.aoAcordar(() => verificarBancos('acordou'));
       window.api.aoAvisoBelvo && window.api.aoAvisoBelvo(t => { if (M.belvoOcupado) { M.belvoOcupado = t; if (M.tela === 'ajustes') desenhar(); } });
     }
   }
