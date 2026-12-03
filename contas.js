@@ -511,13 +511,58 @@
     return { atrasadas: atr, aPagar, pagas, falta: soma(abertasTodas.filter(i => !i.aguardando)), previsto: soma(aPagar.filter(i => i.aguardando)), pago: soma(pagas), proxima, estimado: aPagar.some(i => i.estimado), limite: lim, nVencidas: abertasTodas.filter(i => i.sit.s === 'vencida').length };
   }
 
+  /* ---------- "Pode gastar hoje" (2.0) ---------- */
+  // quanto dá para gastar por dia até o próximo pagamento: o saldo (ao vivo) menos as contas que vencem antes dele,
+  // as faturas de cartão que vencem antes dele e o que você combinou guardar no mês, dividido pelos dias que faltam
+  const diaCartao = (D, c) => { const cfg = (F.perfil(D).cartoes || {})[c.chave]; return cfg && cfg.dia ? Number(cfg.dia) : null; };
+  function vencimentoCartao(D, c, h = hoje()) {
+    const dia = diaCartao(D, c); if (!dia) return null;
+    const este = diaNoMes(h.slice(0, 7), dia);
+    return este >= h ? este : diaNoMes(mesSeguinte(h.slice(0, 7)), dia);
+  }
+  function podeGastar(D, h = hoje()) {
+    const s = F.saldos(D);
+    if (!s.contas.length) return null;
+    const pg = F.proximoPagamento(D, h);
+    const ate = pg ? pg.data : addDias(fimDoMes(h.slice(0, 7)), 1); // sem o dia do pagamento: até o fim do mês
+    const dias = Math.max(1, difDias(h, ate)); // de hoje até a véspera do pagamento
+    // contas em aberto que vencem antes do pagamento (as que vão no cartão entram pela fatura)
+    const p = painel(D, h, Math.max(35, dias + 1));
+    const contas = [...p.atrasadas, ...p.aPagar]
+      .filter((i, k, arr) => i.status !== 'paga' && i.vencimento < ate && !(i.fixa && i.fixa.forma === 'cartao') && arr.findIndex(o => o.id === i.id) === k)
+      .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    const totalContas = r2(contas.reduce((t, i) => t + (Number(i.valor) || 0), 0));
+    const cartoesD = (D.contas || []).filter(c => c.tipo === 'cartao' && Number(c.fatura) > 0);
+    const cartoes = cartoesD.map(c => ({ chave: c.chave, nome: c.nome, banco: c.banco, fatura: r2(c.fatura), vence: vencimentoCartao(D, c, h) }))
+      .filter(c => c.vence && c.vence < ate);
+    const cartoesSemDia = cartoesD.filter(c => !diaCartao(D, c)).map(c => ({ chave: c.chave, nome: c.nome, banco: c.banco, fatura: r2(c.fatura) }));
+    const totalCartoes = r2(cartoes.reduce((t, c) => t + c.fatura, 0));
+    const guardar = r2((D.metas || []).reduce((t, m) => t + (Number(m.mensal) || 0), 0));
+    // o que já saiu hoje (sem as contas pagas hoje): volta para a conta do dia e depois sai do "sobra hoje"
+    const pagas = new Set(lista(D, 'faturas').map(f => f.transacaoId).filter(Boolean));
+    const tipoConta = new Map((D.contas || []).map(c => [c.chave, c.tipo]));
+    const hojeTx = (D.transacoes || []).filter(t => t.data === h && t.tipo === 'saida' && F.conta(t) && !pagas.has(t.id));
+    const doCartao = t => tipoConta.get(t.conta) === 'cartao';
+    const gastoConta = r2(hojeTx.filter(t => !doCartao(t)).reduce((x, t) => x + t.valor, 0));
+    const gastoCartao = r2(hojeTx.filter(doCartao).reduce((x, t) => x + t.valor, 0));
+    const disponivel = r2(s.total + gastoConta - totalContas - totalCartoes - guardar);
+    const porDia = disponivel > 0 ? Math.floor(disponivel / dias * 100) / 100 : 0;
+    const gastouHoje = r2(gastoConta + gastoCartao);
+    return {
+      porDia, dias, ate, pagamento: pg, saldo: s.total, estimado: s.estimado,
+      contas, totalContas, cartoes, totalCartoes, cartoesSemDia, guardar,
+      disponivel, falta: disponivel < 0 ? r2(-disponivel) : 0,
+      gastoConta, gastoCartao, gastouHoje, sobraHoje: r2(porDia - gastouHoje), hojeTx: hojeTx.sort((a, b) => (b.hora || b.criadoEm || '').localeCompare(a.hora || a.criadoEm || '')),
+    };
+  }
+
   const API = {
     FORNECEDORES, ORDEM_FORN, FORMAS, FORMAS_CURTAS,
     mod10, mod11a, mod11b, lerCodigo, formatarLinha, acharCodigos, crc16, lerPix, acharPix, analisarTexto,
     carregar, pdfjs, abrirPdf, textoDoPdf, lerPdf, renderizar,
     fixaDe, idFixaForn, idFatura, diaNoMes, nomeFixa, icFixa, novaFixa, garantirFixa, vale, situacao, instancias, atrasadas,
     materializar, marcarPaga, desmarcar, chavesFixa, casaNome, casarPagamentos, registrar, baixarAusentes, apagarFixa,
-    resumo, painel, alertas, sugestoes,
+    resumo, painel, alertas, sugestoes, podeGastar, vencimentoCartao,
   };
   G.Contas = API;
   if (typeof module !== 'undefined') module.exports = API;
