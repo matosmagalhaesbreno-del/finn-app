@@ -478,7 +478,7 @@
       } else if (d <= 3 && forma !== 'debito' && forma !== 'cartao') {
         out.push({ nivel: 'medio', id: 'cp-' + i.id, ir: 'contas', titulo: `${nome} vence ${d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em ' + d + ' dias'}`, texto: `${dinheiro(i.valor)}${i.linha || i.pix ? '. O código de barras e o Pix estão na aba Contas, prontos pra copiar.' : '.'}` });
       } else if (d <= 3 && forma === 'debito' && i.fixa.banco) {
-        const cc = (D.contas || []).find(c => c.banco === i.fixa.banco && c.tipo === 'corrente');
+        const cc = (F.saldos ? F.saldos(D).contas : D.contas || []).find(c => c.banco === i.fixa.banco && c.tipo === 'corrente'); // saldo ao vivo (1.9.1)
         if (cc && cc.saldo < i.valor) out.push({ nivel: 'alto', id: 'cs-' + i.id, ir: 'contas', titulo: `Saldo do ${cc.banco} não cobre o débito de ${nome}`, texto: `Cai ${dinheiro(i.valor)} ${d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em ' + d + ' dias'} no débito automático e hoje tem ${dinheiro(cc.saldo)} lá.` });
       }
     }
