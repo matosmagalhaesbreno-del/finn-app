@@ -186,6 +186,13 @@ body.digitando #abas { display: none; }
 .banco-linha { display: flex; align-items: center; gap: 10px; }
 .banco-linha span:nth-child(2) { flex: 1; color: var(--txt-2); }
 .banco-linha b { font-variant-numeric: tabular-nums; }
+.banco-linha span:nth-child(2) small { display: block; font-size: 11.5px; color: var(--txt-3); margin-top: 1px; }
+.banco-linha b.estimado i, .grande .aprox { font-style: normal; color: var(--txt-3); font-weight: 500; margin-right: 3px; }
+.rodape-bancos { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
+.rodape-bancos > span { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.rodape-bancos .giro { width: 14px; height: 14px; border-width: 2px; }
+.rodape-bancos .btn.link.mini { padding: 4px 0; min-height: 28px; font-size: 13px; color: var(--azul); display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.rodape-bancos .btn.link.mini .ic { width: 15px; height: 15px; }
 .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tres small { display: block; font-size: 12.5px; color: var(--txt-2); }
 .tres b { font-size: 19px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
