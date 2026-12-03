@@ -804,3 +804,12 @@ body:not(.digitando) .chat-barra { padding-bottom: 10px; }
 .dk-resumo.bom { color: var(--verde, #30d158); }
 .dk-resumo.ruim { color: var(--vermelho, #ff453a); }
 
+/* Tela do PC no celular (1.8) */
+.dk-tela-modos { margin: 12px 0 0; max-width: 460px; }
+.dk-tela-det { margin: 8px 0 0; }
+.dk-tela-agora { align-items: center; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--vermelho, #ff453a) 9%, transparent); }
+.dk-tela-agora > div { flex: 1; min-width: 0; }
+.dk-tela-agora .ponto-verde { margin-top: 0; animation: dk-pulso 2s ease-out infinite; }
+@keyframes dk-pulso { 0% { box-shadow: 0 0 0 0 rgba(255, 69, 58, .5); } 70% { box-shadow: 0 0 0 7px rgba(255, 69, 58, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0); } }
+@media (prefers-reduced-motion: reduce) { .dk-tela-agora .ponto-verde { animation: none; } }
+.dk-tela-lista { margin-top: 16px; }
