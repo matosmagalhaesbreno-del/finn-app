@@ -257,6 +257,14 @@
       contasTxt = `${dinheiro(pc.falta)} a pagar nos próximos 30 dias${pc.atrasadas.length ? `; ATRASADAS: ${pc.atrasadas.map(fmt).join(', ')}` : ''}${pc.aPagar.length ? `; próximas: ${pc.aPagar.slice(0, 8).map(fmt).join(', ')}` : ''}; pagas em ${F.nomeMes(mes)}: ${dinheiro(pc.pago)}`;
     }
     const extra = EXTRAS.map(x => { try { return x.contexto ? x.contexto(D) : ''; } catch (e) { return ''; } }).filter(Boolean).join('\n\n');
+    // 2.0: o "pode gastar hoje", os cartões e o dia do salário entram em toda conversa
+    let podeTxt = 'sem dados de banco';
+    try {
+      const pg = G.Contas && G.Contas.podeGastar ? G.Contas.podeGastar(D) : null;
+      if (pg) podeTxt = `${dinheiro(pg.porDia)} por dia por ${pg.dias} dia(s) ${pg.pagamento ? `até ${pg.pagamento.nome} em ${pg.ate}${pg.pagamento.fonte === 'extrato' ? ' (dia estimado pelo extrato)' : ''}` : 'até o fim do mês (dia do salário não informado: pergunte e cadastre com atualizar_renda)'}; conta: saldo ${dinheiro(pg.saldo + pg.gastoConta)} no começo do dia − contas até lá ${dinheiro(pg.totalContas)} − faturas de cartão antes disso ${dinheiro(pg.totalCartoes)} − guardar no mês ${dinheiro(pg.guardar)} = ${dinheiro(pg.disponivel)}. Hoje já gastou ${dinheiro(pg.gastouHoje)}, sobram ${dinheiro(pg.sobraHoje)}.${pg.falta > 0 ? ` FALTA ${dinheiro(pg.falta)} para cobrir as contas até o salário.` : ''}${pg.cartoesSemDia.length ? ` Cartões sem dia de vencimento informado: ${pg.cartoesSemDia.map(c => c.nome).join(', ')}.` : ''}`;
+    } catch (e) { /* segue sem */ }
+    const cartoes = (D.contas || []).filter(c => c.tipo === 'cartao').map(c => `${c.nome}: fatura ${dinheiro(c.fatura || 0)}${c.limite ? ' de ' + dinheiro(c.limite) + ' de limite' : ''}`).join('; ');
+    const anos = (D.saldosAno || []).map(a => `31/12/${a.ano}: ${dinheiro(a.total)}`).join('; ');
     return `Você é o Jarvis, o assistente pessoal de ${p.nome || 'o usuário'}: cuida do dinheiro dele, da rotina (agenda, tarefas, e-mails), do segundo cérebro (notas, documentos, pessoas, metas, contratos, clientes, negócios, ideias) e da biblioteca (livros, artigos, vídeos, podcasts). Ele conversa com você por mensagem, no computador ou no iPhone.
 
 JEITO DE FALAR
@@ -277,6 +285,13 @@ PRINCÍPIOS (de A Psicologia Financeira, Pai Rico Pai Pobre e The Simple Path to
 8. Depois da reserva, invista o que sobra de forma simples, diversificada e barata, por muito tempo. Juros compostos precisam de tempo. Não indique ativos específicos nem prometa rentabilidade: você não é consultor de investimentos.
 9. Saiba o que é "suficiente": não aumente o padrão de vida a cada aumento de renda.
 
+COMO ANALISAR (você é muito bom em gestão financeira pessoal; explique simples)
+- Comece pela resposta, depois o porquê em uma ou duas frases, depois o que fazer. Números redondos na fala ("uns R$ 300"), exatos quando importar.
+- Para qualquer decisão de dinheiro ("posso comprar X?", "dá para sair hoje?"), confira nesta ordem: o "pode gastar hoje" e as contas até o salário; se cabe sem mexer na reserva; se vai gerar parcela ou juros; o impacto em dias de "pode gastar" (ex.: R$ 300 = 4 dias do seu limite diário).
+- Compare com o próprio histórico dele (mês passado, média de 3 meses), não com regras genéricas. Use a referência 50/30/20 só como norte: até 50% em fixos e essenciais, até 30% em estilo de vida, 20% guardado.
+- Procure vazamentos: assinaturas esquecidas, tarifas e juros, pedidos de delivery e Uber repetidos, compras parceladas que somam muito.
+- Nunca dê bronca. Mostre o caminho com 1 a 3 passos concretos e o valor que cada um libera por mês.
+
 COMO AGIR
 - Quando ele disser quanto ganha ou que a renda mudou, chame atualizar_renda na hora.
 - Para criar um plano: use renda real e gastos reais (contas fixas, essenciais, supérfluos), proponha números concretos (quanto separar no dia do pagamento, limites por categoria, meta de reserva) e salve com salvar_plano quando ele pedir para criar ou concordar.
@@ -286,8 +301,10 @@ COMO AGIR
 - Datas: hoje é ${hoje}. Os dados vão de ${ds ? ds.primeira + ' a ' + ds.ultima : '(sem dados)'}.
 
 DADOS ATUAIS
-- Saldo somado das contas: ${dinheiro(s.total)} (${s.contas.map(c => c.banco + ' ' + dinheiro(c.saldo)).join(', ') || 'sem contas'}).
-- Renda para planos: ${dinheiro(rb.valor)}/mês (${rb.fonte === 'informada' ? 'informada por ele' : 'detectada: salário, vendas e benefícios dos últimos 30 dias; confirme com ele se é fixa'}). Fontes cadastradas: ${(D.renda || []).map(r => r.nome + ' ' + dinheiro(r.valor)).join('; ') || 'nenhuma'}.
+- Saldo somado das contas: ${dinheiro(s.total)}${s.estimado ? ' (estimado ao vivo: o banco só atualiza o saldo oficial algumas vezes por mês)' : ''} (${s.contas.map(c => c.banco + ' ' + dinheiro(c.saldo)).join(', ') || 'sem contas'}).
+- Pode gastar hoje: ${podeTxt}
+- Cartões de crédito: ${cartoes || 'nenhum conectado'}.${anos ? `\n- Saldos guardados para o Imposto de Renda: ${anos}.` : ''}
+- Renda para planos: ${dinheiro(rb.valor)}/mês (${rb.fonte === 'informada' ? 'informada por ele' : 'detectada: salário, vendas e benefícios dos últimos 30 dias; confirme com ele se é fixa'}). Fontes cadastradas: ${(D.renda || []).map(r => r.nome + ' ' + dinheiro(r.valor) + (r.diaUtil ? ` (${r.diaUtil}º dia útil)` : r.dia ? ` (dia ${r.dia})` : '')).join('; ') || 'nenhuma'}. O salário pode ter comissão de vendas com valor ainda desconhecido: planeje só com o fixo e trate a comissão como extra quando cair.
 - Últimos 30 dias: entrou ${dinheiro(r30.entradas)}, saiu ${dinheiro(r30.saidas)}, resultado ${dinheiro(r30.resultado, { sinal: true })}. Por grupo: ${grupos || '—'}.
 - Compras grandes avulsas (não se repetem) nos 30 dias: ${grandes.map(g => g.nome + ' ' + dinheiro(g.valor) + ' em ' + g.data).join('; ') || 'nenhuma'}. Para planejar, considere o gasto típico sem elas, mas comente com ele se fizer sentido.
 - Onde mais gastou (30 dias): ${r30.lojas.slice(0, 8).map(l => `${l.nome} ${dinheiro(l.total)} (${l.n}x)`).join('; ') || '—'}.
@@ -323,19 +340,24 @@ DADOS ATUAIS
       return MODELOS_PADRAO[0];
     },
 
-    async responder(texto, D, { aoMudar, historico: hist } = {}) {
+    async responder(texto, D, { aoMudar, historico: hist, anexo = '', modelo: modeloPedido = null, temperatura = 0.5 } = {}) {
       if (!this.chamada) throw new Error('Configure a IA em Ajustes primeiro.');
-      const modelo = this.modelo || MODELOS_PADRAO[0];
+      let modelo = modeloPedido || this.modelo || MODELOS_PADRAO[0];
       // D é o objeto de dados de verdade (as ferramentas mudam ele direto); o histórico vem à parte
       const historico = (hist || D.chat || []).slice(-16).filter(m => m.texto).map(m => ({ role: m.papel === 'eu' ? 'user' : 'model', parts: [{ text: m.texto }] }));
       // a API exige que a conversa comece pelo usuário
       while (historico.length && historico[0].role !== 'user') historico.shift();
-      const contents = [...historico, { role: 'user', parts: [{ text: texto }] }];
+      const contents = [...historico, { role: 'user', parts: [{ text: anexo ? `${texto}\n\n${anexo}` : texto }] }];
       const acoes = [];
-      const corpoBase = () => ({ systemInstruction: { parts: [{ text: instrucoes(D) }] }, tools: [{ functionDeclarations: ferramentasTodas() }], generationConfig: { temperature: 0.5, maxOutputTokens: 4096 } });
+      const corpoBase = () => ({ systemInstruction: { parts: [{ text: instrucoes(D) }] }, tools: [{ functionDeclarations: ferramentasTodas() }], generationConfig: { temperature: temperatura, maxOutputTokens: 8192 } });
       let mudou = false;
       for (let volta = 0; volta < 8; volta++) {
-        const r = await this.pedir(modelo, { ...corpoBase(), contents });
+        let r;
+        try { r = await this.pedir(modelo, { ...corpoBase(), contents }); }
+        catch (e) { // o modelo mais forte (Raio-X) pode não ter cota grátis agora: cai para o de sempre
+          if (modeloPedido && modelo === modeloPedido && /limite|cota|sobrecarregada|404|não respondeu|erro/i.test(e.message)) { modelo = this.modelo || MODELOS_PADRAO[0]; r = await this.pedir(modelo, { ...corpoBase(), contents }); }
+          else throw e;
+        }
         const cand = r.candidates && r.candidates[0];
         if (!cand || !cand.content) {
           const motivo = (r.promptFeedback && r.promptFeedback.blockReason) || (cand && cand.finishReason) || '';
@@ -369,13 +391,63 @@ DADOS ATUAIS
         let r;
         try { r = await this.chamada(modelo, corpo); } catch (e) { throw new Error(/fetch|network|load failed/i.test(e.message) ? 'Sem internet no momento.' : e.message); }
         if (r.status === 200) return r.json;
-        if (r.status === 404 && t === 0) { this.modelo = modelo = await this.escolherModelo(); continue; }
+        if (r.status === 404 && t === 0 && !/pro/.test(modelo)) { this.modelo = modelo = await this.escolherModelo(); continue; }
         if ((r.status === 503 || r.status === 500 || r.status === 502) && t < 2) { await new Promise(ok => setTimeout(ok, 1500 * (t + 1))); continue; }
         throw new Error(erroAmigavel(r.status, r.json));
       }
       throw new Error('A IA está sobrecarregada agora. Tente de novo em instantes.');
     },
   };
+
+  /* ---------- Raio-X financeiro (2.0): o dossiê de 3 meses que vai para a IA ---------- */
+  function dossie(D, h = F.hoje()) {
+    const ym = h.slice(0, 7), meses = [F.mesAnterior(F.mesAnterior(F.mesAnterior(ym))), F.mesAnterior(F.mesAnterior(ym)), F.mesAnterior(ym)];
+    const linhas = [];
+    for (const m of meses) {
+      const r = F.resumoMes(D, m); if (!r.nSaidas && !r.entradas) continue;
+      const g = Object.entries(r.porGrupo).filter(([, v]) => v > 0).map(([k, v]) => `${GRUPOS[k].nome} ${dinheiro(v)}`).join(', ');
+      linhas.push(`${F.nomeMes(m)}: entrou ${dinheiro(r.entradas)}, saiu ${dinheiro(r.saidas)} (${g}). Mais gasto: ${r.lojas.slice(0, 6).map(l => `${l.nome} ${dinheiro(l.total)} ${l.n}x`).join('; ')}`);
+    }
+    const ra = F.resumoMes(D, ym);
+    linhas.push(`${F.nomeMes(ym)} até hoje (${h}): entrou ${dinheiro(ra.entradas)}, saiu ${dinheiro(ra.saidas)}.`);
+    const de = F.addDias(h, -90), ts = (D.transacoes || []).filter(t => t.data >= de && F.conta(t));
+    const porCat = (cat) => ts.filter(t => t.tipo === 'saida' && t.categoria === cat);
+    const assin = F.contasFixas(D).filter(f => f.categoria === 'assinaturas').map(f => `${f.nome} ~${dinheiro(f.porMes)}/mês`);
+    const tarifas = ts.filter(t => t.tipo === 'saida' && /TARIFA|JUROS|IOF|ANUIDADE|ENCARGO|MULTA|ADIANTAMENTO/i.test(F.norm(t.descricao)));
+    const delivery = ts.filter(t => t.tipo === 'saida' && /IFOOD|RAPPI|ZE DELIVERY|99FOOD|AIQFOME/i.test(F.norm(t.descricao)));
+    const uber = ts.filter(t => t.tipo === 'saida' && /UBER|99 ?APP|99POP|INDRIVE/i.test(F.norm(t.descricao)));
+    const pix = ts.filter(t => t.tipo === 'saida' && F.grupoDe(t.categoria, D) === 'pessoas');
+    const pm = F.planoSugerido(D);
+    return `DADOS PARA O RAIO-X (últimos 3 meses, já sem transferências entre as contas dele e sem estornos)
+${linhas.map(l => '- ' + l).join('\n')}
+- Assinaturas vistas no extrato: ${assin.join('; ') || 'nenhuma detectada'}.
+- Tarifas, juros e encargos em 90 dias: ${tarifas.length ? `${dinheiro(F.soma(tarifas))} em ${tarifas.length} lançamentos (${tarifas.slice(0, 5).map(t => F.nomeCurto(t.descricao) + ' ' + dinheiro(t.valor)).join('; ')})` : 'nenhum'}.
+- Delivery em 90 dias: ${dinheiro(F.soma(delivery))} em ${delivery.length} pedidos. Transporte por app: ${dinheiro(F.soma(uber))} em ${uber.length} corridas.
+- Pix para pessoas em 90 dias: ${dinheiro(F.soma(pix))} em ${pix.length} envios.
+- Custo essencial por mês (fixos + essenciais): ${dinheiro(pm.essenciais)}. Reserva mínima (3 meses): ${dinheiro(pm.reservaMin)}; ideal (6 meses): ${dinheiro(pm.reservaIdeal)}.
+- Metas: ${(D.metas || []).map(m => `${m.nome} ${dinheiro(m.guardado || 0)} de ${dinheiro(m.alvo)}`).join('; ') || 'nenhuma'}.`;
+  }
+  const PEDIDO_RAIOX = `Faça o meu RAIO-X FINANCEIRO completo, com tudo o que você sabe dos meus dados. Seja específico, use os meus números e explique de um jeito simples.
+Use exatamente estas partes, com títulos curtos em negrito:
+1. **Em 3 frases** — como estou, sem rodeio.
+2. **Nota de 0 a 10** — a nota da minha saúde financeira hoje e o porquê em uma linha.
+3. **Para onde vai o dinheiro** — os 5 maiores destinos com valor e % do que entra.
+4. **Vazamentos** — assinaturas, delivery, Uber, tarifas, juros e compras repetidas que dá para cortar, com quanto cada um libera por mês.
+5. **Riscos** — contas até o salário, cartão, cheque especial ou adiantamento, reserva.
+6. **O que está indo bem** — pelo menos uma coisa.
+7. **3 ações para esta semana** — concretas, com valor e quando fazer.
+8. **Meta dos próximos 30 dias** — um número só, fácil de acompanhar.
+Não invente dados que não estão aqui. Se faltar algo importante (ex.: o valor da comissão), diga o que falta e como isso mudaria a análise.`;
+  async function raioX(D, opcoes = {}) {
+    // tenta o modelo mais forte disponível; sem cota grátis nele, o responder cai para o de sempre
+    let forte = null;
+    try {
+      const r = Agente.modelos ? await Agente.modelos() : null;
+      const nomes = r && r.status === 200 && r.json && r.json.models ? r.json.models.filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, '')) : [];
+      forte = nomes.filter(n => /^gemini-[\d.]+-pro$/.test(n)).sort((a, b) => parseFloat(b.match(/([\d.]+)/)[1]) - parseFloat(a.match(/([\d.]+)/)[1]))[0] || null;
+    } catch (e) { forte = null; }
+    return Agente.responder(PEDIDO_RAIOX, D, { ...opcoes, anexo: dossie(D), modelo: forte, temperatura: 0.35 });
+  }
 
   function erroAmigavel(status, json) {
     const msg = (json && json.error && json.error.message) || '';
@@ -394,6 +466,9 @@ DADOS ATUAIS
   Agente.executar = executar;
   Agente.instrucoes = instrucoes;
   Agente.erroAmigavel = erroAmigavel;
+  Agente.dossie = dossie;
+  Agente.raioX = raioX;
+  Agente.PEDIDO_RAIOX = PEDIDO_RAIOX;
   G.Agente = Agente;
   if (typeof module !== 'undefined') module.exports = Agente;
 })(typeof window !== 'undefined' ? window : globalThis);
