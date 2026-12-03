@@ -132,6 +132,25 @@
   }
 
   /* ---------- card do Início ---------- */
+  // Resumo (2.0): as contas que vencem até o salário, numa lista agrupada
+  EXT.bolhaFixa = fx => bolha(fx);
+  EXT.secProximas = (D, pg) => {
+    if (!(D.fixas || []).length) return '';
+    const ui = U(), r = C.painel(D);
+    const comSalario = !!(pg && pg.pagamento);
+    const its = comSalario ? pg.contas : [...r.atrasadas, ...r.aPagar.filter(i => !i.aguardando)];
+    const total = comSalario ? pg.totalContas : r.falta;
+    const lado = total > 0.004 ? dinheiro(total) : '';
+    const cls = i => ({ ruim: 'ruim', quase: 'quase' }[corSit(i.sit.s)] || '');
+    const quem = i => i.fixa && i.fixa.fornecedor ? C.FORNECEDORES[i.fixa.fornecedor].nome + ' · ' : '';
+    const linha = i => `<button class="lin toca" data-acao="cf-fatura-ir" data-v="${esc(i.id)}">${bolha(i.fixa)}<span class="lin-txt"><b>${esc(C.nomeFixa(i.fixa))}</b><small class="${cls(i)}">${esc(quem(i) + i.sit.txt)}</small></span><span class="lin-val">${i.estimado ? '~' : ''}${dinheiro(i.valor)}</span>${ui.ic('dir', 'seta')}</button>`;
+    const depois = comSalario ? r.aPagar.filter(i => !i.aguardando && i.vencimento >= pg.ate)[0] : null;
+    const vazio = `<div class="lin sem-ic"><span class="lin-txt"><b>${comSalario ? 'Nada para pagar até o salário' : 'Nenhuma conta em aberto agora'}</b><small>${depois ? `A próxima é ${esc(C.nomeFixa(depois.fixa))}, dia ${F.dataBR(depois.vencimento).slice(0, 5)}` : 'Tudo em dia'}</small></span></div>`;
+    return `<section class="grupo-sec proximas"><h2 class="sec">Próximas contas<span>${lado}</span></h2>
+      <div class="lista-ios">${its.length ? its.slice(0, 5).map(linha).join('') : vazio}</div>
+      <div class="nota-sec"><span>${[comSalario ? `Até o salário (${esc(ui.diaCurto(pg.ate))})` : '', its.length > 5 ? `e mais ${its.length - 5}` : '', !comSalario && its.length <= 5 && r.pago > 0.004 ? `${dinheiro(r.pago)} já pagos em ${esc(mesSo(ymHoje()))}` : ''].filter(Boolean).join(' · ')}</span><button class="btn link" data-ir="contas">Ver todas</button></div>
+    </section>`;
+  };
   EXT.cardFixas = D => {
     const ui = U(), r = C.painel(D);
     const prox = [...r.atrasadas, ...r.aPagar.filter(i => !i.aguardando)].slice(0, 4);
