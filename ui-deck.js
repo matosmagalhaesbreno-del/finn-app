@@ -104,18 +104,22 @@
         : '<p class="muted">Nenhum celular pareado ainda. Use o QR code ao lado.</p>'}
       <p class="muted pequeno">Removeu um aparelho? Ele para de controlar o PC na hora e precisa parear de novo.</p></section>`;
   }
-  // Tela do PC no celular (1.8): ver e mexer no PC pelo iPhone, como um AnyDesk, mas só na rede de casa
+  // Tela do PC no celular (1.8; vídeo na 1.9): ver e mexer no PC pelo iPhone, como um AnyDesk, mas só na rede de casa
   const MODOS_TELA = [['off', 'Desligado'], ['ver', 'Só ver'], ['controlar', 'Ver e mexer']];
   function cardTela(st) {
     const ui = U(), modo = st.telaModo || 'off', t = st.tela || {};
-    const agora = t.ativa ? `<div class="belvo-status dk-tela-agora"><span class="ponto-verde erro"></span><div><b>${esc(t.aparelho || 'Um celular')} ${t.modo === 'controlar' ? 'está controlando' : 'está vendo'} o monitor ${esc(String(t.monitor || 1))} agora</b><small>${t.fps ? `${String(t.fps).replace('.', ',')} quadros por segundo${t.kbps ? ` · ${t.kbps > 1000 ? (t.kbps / 1000).toFixed(1).replace('.', ',') + ' Mbit/s' : t.kbps + ' kbit/s'}` : ''}` : 'conectando…'}${t.fonte === 'ajudante' ? ' · captura pelo ajudante do Windows' : ''}</small></div><button class="btn perigo" data-acao="dk-tela-parar">Parar agora</button></div>` : '';
+    const v = t.video;
+    const como = v ? `vídeo ${esc(String(v.w))}×${esc(String(v.h))}${v.placa === true ? ' pela placa de vídeo' : v.placa === false ? ' pelo processador' : ''} · ` : t.fonte === 'ajudante' ? '' : 'imagens · ';
+    const numeros = t.fps ? `${String(t.fps).replace('.', ',')} quadros por segundo${t.kbps ? ` · ${t.kbps > 1000 ? (t.kbps / 1000).toFixed(1).replace('.', ',') + ' Mbit/s' : t.kbps + ' kbit/s'}` : ''}` : 'conectando…';
+    const agora = t.ativa ? `<div class="belvo-status dk-tela-agora"><span class="ponto-verde erro"></span><div><b>${esc(t.aparelho || 'Um celular')} ${t.modo === 'controlar' ? 'está controlando' : 'está vendo'} o monitor ${esc(String(t.monitor || 1))} agora</b><small>${t.fps ? como : ''}${numeros}${t.fonte === 'ajudante' ? ' · captura pelo ajudante do Windows' : ''}</small></div><button class="btn perigo" data-acao="dk-tela-parar">Parar agora</button></div>` : '';
     const det = { off: 'Ninguém vê a tela deste PC pelo celular.', ver: 'Os celulares pareados podem ver a tela, mas não mexem em nada.', controlar: 'Os celulares pareados podem ver a tela e usar o mouse e o teclado deste PC.' }[modo];
     return `<section class="card largo dk-tela"><div class="rot">${ui.ic('telapc')} Tela do PC no celular</div>
-      <p class="muted">Veja e mexa neste PC pelo iPhone, como um AnyDesk: toque para clicar, pinça para zoom, dois dedos para rolar e o teclado do celular para digitar. Abra pelo botão de tela no topo do deck do celular.</p>
+      <p class="muted">Veja e mexa neste PC pelo iPhone, como um AnyDesk: vídeo de verdade, toque para clicar, pinça para zoom, dois dedos para rolar e o teclado do celular para digitar. Abra pelo botão de tela no topo do deck do celular.</p>
       <div class="seg largo dk-tela-modos" role="radiogroup" aria-label="Acesso à tela pelo celular">${MODOS_TELA.map(([v, n]) => `<button type="button" role="radio" aria-checked="${modo === v}" class="${modo === v ? 'on' : ''}" data-acao="dk-tela" data-v="${v}">${n}</button>`).join('')}</div>
       <p class="muted pequeno dk-tela-det">${det}</p>${agora}
       <ul class="dk-lista dk-tela-lista">
-        <li>${ui.ic('wifi')}<div><b>Só no Wi-Fi de casa</b><small>Nada passa pela internet: fora de casa não funciona (para isso o PC teria que ficar aberto para a internet, o que é bem mais arriscado).</small></div></li>
+        <li>${ui.ic('telapc')}<div><b>Vídeo fluido</b><small>A placa de vídeo comprime a tela em H.264, até 120 quadros por segundo (se o monitor e o iPhone estiverem em 120 Hz). Se o vídeo não conectar, o celular mostra imagens, mais lentas: aí, libere o Jarvis Finance no Firewall do Windows (rede privada).</small></div></li>
+        <li>${ui.ic('wifi')}<div><b>Só no Wi-Fi de casa</b><small>Nada passa pela internet: o vídeo vai direto do PC para o celular, criptografado. Fora de casa não funciona (para isso o PC teria que ficar aberto para a internet, o que é bem mais arriscado).</small></div></li>
         <li>${ui.ic('escudo')}<div><b>Você sempre sabe</b><small>Enquanto o celular estiver vendo, aparece um aviso no canto do monitor com o botão Parar. Nada da tela é gravado.</small></div></li>
         <li>${ui.ic('celular')}<div><b>O que não dá para controlar</b><small>A tela de bloqueio, os avisos de segurança do Windows (UAC) e apps abertos como administrador: o Windows bloqueia o controle de longe nesses.</small></div></li>
       </ul></section>`;
