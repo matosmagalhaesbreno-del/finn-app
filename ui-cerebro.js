@@ -160,7 +160,12 @@
     const men = Cb.mencoes(D, n);
     const ligadas = Cb.links(n.texto).map(l => Cb.porTitulo(D, l.alvo)).filter(Boolean);
     const venceTxt = n.vence ? (() => { const d = F.difDias(F.hoje(), n.vence); return `${n.tipo === 'meta' ? 'Prazo' : n.tipo === 'contrato' ? 'Fim/renovação' : 'Vence'}: <b>${F.dataBR(n.vence)}</b> (${d < 0 ? 'há ' + (-d) + ' dias' : d === 0 ? 'hoje' : 'em ' + d + ' dias'})`; })() : '';
-    setTimeout(() => { if (!redesenho && n.arquivo && /pdf|image/.test(n.arquivo.tipo) && f.ver) mostrarArquivo(n); }, 0);
+    setTimeout(() => {
+      if (!n.arquivo || !/pdf|image/.test(n.arquivo.tipo)) return;
+      // a folha foi redesenhada (ex.: chegou uma sincronização) com o documento aberto: ele volta no lugar, sem baixar de novo
+      if (redesenho && ST.visor && ST.visor.id === n.id) { const el = $('#cb-visor'); if (el) { el.className = ST.visor.classe; el.replaceChildren(ST.visor.alvo); } return; }
+      if (!redesenho) { ST.visor = null; if (f.ver) mostrarArquivo(n); }
+    }, 0);
     return `${cab(n.titulo)}
       <div class="nt-cab">${bolha(n.tipo)}<span>${esc(T.nome)}${n.fixada ? ' · fixada' : ''}${n.sensivel ? ' · sensível (fora da IA)' : ''}</span></div>
       ${venceTxt ? `<p class="nt-vence">${venceTxt}</p>` : ''}
@@ -277,16 +282,25 @@
       ui.aviso('Guardado no seu segundo cérebro');
     } catch (e) { ui.aviso(e.message, 'erro'); ui.abrirFolha({ tipo: 'cb-arquivo' }); }
   }
+  // visualizador: cada vez que abre, as páginas vão para uma camada própria (sem duplicar com dois toques em "Ver"),
+  // e essa camada sobrevive a um redesenho da folha
   async function mostrarArquivo(n) {
-    const el = $('#cb-visor'); if (!el || !n.arquivo) return;
-    el.innerHTML = '<div class="progresso"><span class="giro"></span>Abrindo…</div>';
+    if (!$('#cb-visor') || !n.arquivo) return;
+    const alvo = document.createElement('div'); alvo.style.display = 'contents';
+    const v = ST.visor = { id: n.id, alvo, classe: '' };
+    const poe = (classe, html) => {
+      v.classe = classe; if (html != null) alvo.innerHTML = html;
+      const el = $('#cb-visor'); if (ST.visor === v && el) { el.className = classe; if (alvo.parentNode !== el) el.replaceChildren(alvo); }
+    };
+    poe('', '<div class="progresso"><span class="giro"></span>Abrindo…</div>');
     try {
       const b = await Arq().ler(n.arquivo.caminho);
-      if (!b) { el.innerHTML = '<p class="muted pequeno">O arquivo ainda não chegou neste aparelho. Tente de novo em instantes.</p>'; return; }
-      el.innerHTML = ''; el.className = 'pdf-visor';
-      if (/pdf/.test(n.arquivo.tipo)) await window.Contas.renderizar(b, el, {});
-      else { const img = document.createElement('img'); img.className = 'pdf-pag'; img.alt = n.arquivo.nome; img.src = URL.createObjectURL(new Blob([b], { type: n.arquivo.tipo })); el.append(img); }
-    } catch (e) { el.innerHTML = `<p class="erro-msg">${esc(e.message)}</p>`; }
+      if (ST.visor !== v) return;
+      if (!b) { poe('', '<p class="muted pequeno">O arquivo ainda não chegou neste aparelho. Tente de novo em instantes.</p>'); return; }
+      poe('pdf-visor', '');
+      if (/pdf/.test(n.arquivo.tipo)) await window.Contas.renderizar(b, alvo, {});
+      else { const img = document.createElement('img'); img.className = 'pdf-pag'; img.alt = n.arquivo.nome; img.src = URL.createObjectURL(new Blob([b], { type: n.arquivo.tipo })); alvo.append(img); }
+    } catch (e) { if (ST.visor === v) poe('', `<p class="erro-msg">${esc(e.message)}</p>`); }
   }
 
   /* ---------- Obsidian / Markdown (PC) ---------- */
