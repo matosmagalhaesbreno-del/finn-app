@@ -288,9 +288,26 @@
   }
 
   /* ---------- saldos ---------- */
+  // saldo ao vivo: o banco só deixa a Belvo atualizar o saldo oficial umas 8 vezes por mês; no resto do tempo o
+  // Jarvis soma ao último saldo oficial as movimentações que chegaram depois dele (é só uma estimativa, marcada assim)
+  function saldoAoVivo(D, c) {
+    if (!c || !c.chave || !c.atualizadoEm || (c.tipo !== 'corrente' && c.tipo !== 'poupanca')) return { saldo: c ? c.saldo : 0, novas: 0 };
+    const ref = String(c.atualizadoEm), dia = ref.slice(0, 10);
+    let v = Number(c.saldo) || 0, novas = 0;
+    for (const t of D.transacoes) {
+      if (t.conta !== c.chave || t.ignorar) continue;
+      const depois = t.hora ? t.hora > ref : t.data > dia; // sem hora, só conta do dia seguinte em diante
+      if (!depois) continue;
+      v += t.tipo === 'entrada' ? t.valor : -t.valor; novas++;
+    }
+    return { saldo: r2(v), novas };
+  }
   function saldos(D) {
-    const contas = (D.contas || []).filter(c => c.tipo === 'corrente' || c.tipo === 'poupanca');
-    return { total: soma(contas, c => c.saldo), contas, atualizado: contas.map(c => c.atualizadoEm).filter(Boolean).sort().pop() || null };
+    const contas = (D.contas || []).filter(c => c.tipo === 'corrente' || c.tipo === 'poupanca').map(c => {
+      const v = saldoAoVivo(D, c);
+      return v.novas ? { ...c, saldoOficial: c.saldo, saldo: v.saldo, estimado: true, novasDepois: v.novas } : c;
+    });
+    return { total: r2(soma(contas, c => c.saldo)), contas, estimado: contas.some(c => c.estimado), atualizado: contas.map(c => c.atualizadoEm).filter(Boolean).sort().pop() || null };
   }
 
   /* ---------- orçamentos ---------- */
@@ -417,6 +434,8 @@
     const agora = new Date().toISOString();
     for (const n of pacote.transacoes || []) {
       const base = { data: n.data, valor: r2(n.valor), tipo: n.tipo, descricao: n.descricao, banco: n.banco, op: n.op || '', belvoCat: n.belvoCat || '', belvoSub: n.belvoSub || '' };
+      if (n.conta) base.conta = String(n.conta).slice(0, 80); // a conta (chave banco|tipo|ordem, sem número) e a hora: saldo ao vivo
+      if (n.hora) base.hora = String(n.hora).slice(0, 40);
       let t = n.belvoId && porBelvo.get(n.belvoId);
       if (!t) {
         const lista = soltos.get(digital(base));
@@ -425,7 +444,7 @@
       if (t) {
         let mudou = false;
         if (n.belvoId && t.belvoId !== n.belvoId) { t.belvoId = n.belvoId; mudou = true; }
-        for (const k of ['valor', 'data', 'op', 'belvoCat', 'belvoSub']) if (base[k] && t[k] !== base[k]) { t[k] = base[k]; mudou = true; }
+        for (const k of ['valor', 'data', 'op', 'belvoCat', 'belvoSub', 'conta', 'hora']) if (base[k] && t[k] !== base[k]) { t[k] = base[k]; mudou = true; }
         if (origem === 'belvo' && t.origem !== 'belvo') { t.origem = 'belvo'; mudou = true; }
         if (!t.catManual) { const c = categorizar(t, D); if (c !== t.categoria) { t.categoria = c; mudou = true; } }
         if (mudou) res.atualizadas++;
@@ -451,7 +470,8 @@
   /* ---------- dados vazios ---------- */
   const COLECOES = ['contas', 'transacoes', 'renda', 'orcamentos', 'metas', 'planos', 'regras', 'chat', 'perfil', 'fixas', 'faturas',
     'tarefas', 'agenda', 'emails', 'briefings', 'atalhos', 'notas', 'biblioteca',
-    'compras', 'mercados', 'idas', 'encartes', 'notasFiscais', 'precosSite', 'precos', 'pedidosMercado', 'habitos', 'checkins'];
+    'compras', 'mercados', 'idas', 'encartes', 'notasFiscais', 'precosSite', 'precos', 'pedidosMercado', 'habitos', 'checkins',
+    'sinais']; // sinais: recados pequenos entre o PC e o iPhone (ex.: "atualiza os bancos"; quando cada banco foi lido)
   function vazio() { const D = { apagados: {} }; COLECOES.forEach(c => D[c] = []); perfil(D); return D; }
   function normaliza(D) {
     D = D || {};
@@ -474,7 +494,7 @@
   const API = {
     pad, isoDe, hoje, uid, norm, cents, soma, r2, esc, dinheiro, addDias, difDias, MESES, nomeMes, nomeMesCurto, dataBR, fimDoMes, mesAnterior, mesSeguinte,
     GRUPOS, ORDEM_GRUPOS, CATS, CAT, grupoDe, perfil, categorizar, recategorizar, nomeCurto, chaveLoja, preparar, conta,
-    noPeriodo, datasDisponiveis, mesesDisponiveis, resumo, resumoMes, resumo30, contasFixas, rendaMensal, rendaDetectada, saldos,
+    noPeriodo, datasDisponiveis, mesesDisponiveis, resumo, resumoMes, resumo30, contasFixas, rendaMensal, rendaDetectada, saldos, saldoAoVivo,
     orcamentos, alertas, rendaBase, tipico30, avulsasGrandes, medias, projecao, planoSugerido, incorporar, digital, COLECOES, vazio, normaliza, csv,
   };
   G.Finn = API;
