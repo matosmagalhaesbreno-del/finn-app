@@ -65,7 +65,7 @@
 
   /* ---------- texto de produto: tokens, tamanho e preço por unidade ---------- */
   const STOP = new Set('de da do das dos e com sem em para p c o a os as ao tipo tp un und unid unidade unidades pct pacote pacotes cx caixa lata latas garrafa pet frasco pote sache saco kg g gr grs grama gramas ml l lt lts litro litros x leve pague oferta ofertas promocao promo cada so apenas novo nova kit emb embalagem refil bandeja'.split(' '));
-  const SINON = { refri: 'refrigerante', refrig: 'refrigerante', hig: 'higienico', higien: 'higienico', choc: 'chocolate', marg: 'margarina', bisc: 'biscoito', choco: 'chocolate', achoc: 'achocolatado', deterg: 'detergente', amac: 'amaciante', sab: 'sabao', papel_hig: 'higienico', mac: 'macarrao', macarr: 'macarrao', feij: 'feijao', refin: 'refinado', integr: 'integral', desnat: 'desnatado', 'ph': 'higienico' };
+  const SINON = { refri: 'refrigerante', refrig: 'refrigerante', hig: 'higienico', higien: 'higienico', choc: 'chocolate', marg: 'margarina', bisc: 'biscoito', choco: 'chocolate', achoc: 'achocolatado', deterg: 'detergente', amac: 'amaciante', sab: 'sabao', papel_hig: 'higienico', mac: 'macarrao', macarr: 'macarrao', feij: 'feijao', refin: 'refinado', integr: 'integral', desnat: 'desnatado', 'ph': 'higienico', mussarela: 'mucarela', muzzarela: 'mucarela', mozarela: 'mucarela', mozzarella: 'mucarela', mussarella: 'mucarela', bolacha: 'biscoito', maizena: 'maisena', tangerina: 'mexerica', bergamota: 'mexerica', ponkan: 'mexerica', dente: 'dental', tahiti: 'taiti' };
   function raiz(w) {
     if (/oes$|aes$/.test(w) && w.length > 4) return w.slice(0, -3) + 'ao';
     if (/ns$/.test(w) && w.length > 4) return w.slice(0, -2) + 'm';
@@ -78,7 +78,7 @@
   }
   // palavras que mudam o produto: "doce de leite" não é leite, "detergente limão" não é limão
   const TRANSF = new Set('biscoito bolacha farinha doce molho extrato suco refresco tempero caldo iogurte sorvete bolo salgadinho chocolate bebida composto achocolatado gelatina mistura condensado creme integral essencia aroma sabor racao capsula cereal barra zero diet light polpa geleia pudim mousse pasta vinagre sabonete shampoo condicionador detergente amaciante desinfetante limpador sabao lava alvejante queijo pao macarrao tablete chiclete bala pirulito cobertura recheio recheado wafer cookie torrada snack chip pipoca petisco'.split(' '));
-  const TRANSF_POR = { leite: ['po', 'coco', 'soja', 'aveia', 'fermentado', 'vegetal', 'amendoa', 'castanha', 'arroz'], cafe: ['soluvel', 'capsula', 'cappuccino', 'descafeinado', 'gelado'], ovo: ['pascoa', 'codorna'], arroz: ['parboilizado', 'arboreo', 'japones', 'cateto'], acucar: ['mascavo', 'demerara', 'confeiteiro'], oleo: ['coco', 'gergelim'], carne: ['seca', 'enlatada'], frango: ['empanado', 'nugget'] };
+  const TRANSF_POR = { leite: ['po', 'coco', 'soja', 'aveia', 'fermentado', 'vegetal', 'amendoa', 'castanha', 'arroz'], cafe: ['soluvel', 'capsula', 'cappuccino', 'descafeinado', 'gelado'], ovo: ['pascoa', 'codorna'], arroz: ['parboilizado', 'arboreo', 'japones', 'cateto'], acucar: ['mascavo', 'demerara', 'confeiteiro'], oleo: ['coco', 'gergelim'], carne: ['seca', 'enlatada'], frango: ['empanado', 'nugget'], batata: ['palha', 'frita', 'chip', 'pre', 'congelada', 'smile'], tomate: ['seco', 'pelado', 'cereja'], alho: ['frito', 'granulado', 'triturado', 'poro', 'negro'], cebola: ['frita', 'crispy', 'desidratada'], banana: ['passa', 'chip', 'frita'], mandioca: ['frita', 'congelada', 'chip'], milho: ['pipoca', 'canjica'] };
   const MEMO = new Map();
   function toksM(s) { let t = MEMO.get(s); if (!t) { t = toks(s); if (MEMO.size > 30000) MEMO.clear(); MEMO.set(s, t); } return t; }
   function chaveProduto(nome) { return toksM(nome).join(' '); }
@@ -668,7 +668,7 @@ Responda só com JSON: {"ofertas": [{"rede": "nome do mercado", "produto": "nome
   const API = {
     REDES, REDE, FONTES, redeDe, redeDaRazao, cfg, salvarCfg, meusMercados, info, adicionarMercado, slug,
     toks, chaveProduto, tamanho, fmtTam, unitario, fmtUnit, lerItem, novoItem, itensAtivos, descItem, casar,
-    novaObs, addObs, aplicarSite, obsDe, podar, situacao, custoPara, candidatos, comparar, frase, resumoGuardado, quandoTxt,
+    novaObs, addObs, aplicarSite, obsDe, podar, situacao, custoPara, porRedeDe, candidatos, comparar, frase, resumoGuardado, quandoTxt,
     novaIda, proximaIda, concluirIda, gastoMes, ritmo, sugestoes, alertas,
     chaveNota, ehLinkNota, aplicarNota, definirRedeNota, semCPF,
     promptEncarte, ofertasDoEncarte, lerEncarte, lerNotaIA, analisar, conferir, ofertasWeb,
