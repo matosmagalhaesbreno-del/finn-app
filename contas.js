@@ -537,7 +537,10 @@
       .filter(c => c.vence && c.vence < ate);
     const cartoesSemDia = cartoesD.filter(c => !diaCartao(D, c)).map(c => ({ chave: c.chave, nome: c.nome, banco: c.banco, fatura: r2(c.fatura) }));
     const totalCartoes = r2(cartoes.reduce((t, c) => t + c.fatura, 0));
-    const guardar = r2((D.metas || []).reduce((t, m) => t + (Number(m.mensal) || 0), 0));
+    const guardarMetas = r2((D.metas || []).reduce((t, m) => t + (Number(m.mensal) || 0), 0));
+    // 2.1: a parte da comissão deste mês que você pediu para separar (Planos → Comissão)
+    const guardarComissao = G.Planejar && G.Planejar.separarComissao ? G.Planejar.separarComissao(D, h) : 0;
+    const guardar = r2(guardarMetas + guardarComissao);
     // o que já saiu hoje (sem as contas pagas hoje): volta para a conta do dia e depois sai do "sobra hoje"
     const pagas = new Set(lista(D, 'faturas').map(f => f.transacaoId).filter(Boolean));
     const tipoConta = new Map((D.contas || []).map(c => [c.chave, c.tipo]));
@@ -550,7 +553,7 @@
     const gastouHoje = r2(gastoConta + gastoCartao);
     return {
       porDia, dias, ate, pagamento: pg, saldo: s.total, estimado: s.estimado,
-      contas, totalContas, cartoes, totalCartoes, cartoesSemDia, guardar,
+      contas, totalContas, cartoes, totalCartoes, cartoesSemDia, guardar, guardarMetas, guardarComissao,
       disponivel, falta: disponivel < 0 ? r2(-disponivel) : 0,
       gastoConta, gastoCartao, gastouHoje, sobraHoje: r2(porDia - gastouHoje), hojeTx: hojeTx.sort((a, b) => (b.hora || b.criadoEm || '').localeCompare(a.hora || a.criadoEm || '')),
     };
