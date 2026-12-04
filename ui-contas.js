@@ -27,7 +27,7 @@
   EXT.titulos.contas = 'Contas fixas';
 
   /* ---------- estado só desta tela ---------- */
-  const ST = { mes: null, rodando: {}, pc: {}, cache: new Map(), pdfLido: null, ultimaBusca: 0, avisados: {} };
+  const ST = { mes: null, vista: 'lista', rodando: {}, pc: {}, cache: new Map(), pdfLido: null, ultimaBusca: 0, avisados: {} };
   const ymHoje = () => F.hoje().slice(0, 7);
   const mesSo = ym => { const n = F.nomeMes(ym); return ym.slice(0, 4) === F.hoje().slice(0, 4) ? n.replace(/ de \d{4}$/, '') : n; };
   const nomeMesCap = ym => F.nomeMes(ym).replace(/^./, c => c.toUpperCase());
@@ -58,8 +58,12 @@
     const ui = U(), D = ui.D;
     const agora = !ST.mes, ym = ST.mes || ymHoje();
     const fixas = (D.fixas || []);
-    let h = `<div class="periodo"><div class="mes-nav"><button class="redondo" data-acao="cf-mes" data-v="-1" aria-label="Mês anterior">${ui.ic('esq')}</button><strong>${agora ? 'Próximas contas' : esc(nomeMesCap(ym))}</strong><button class="redondo" data-acao="cf-mes" data-v="1" aria-label="Próximo mês">${ui.ic('dir')}</button>${agora ? '' : `<button class="btn mini" data-acao="cf-agora">Agora</button>`}</div>
+    let h = `<div class="periodo"><div class="mes-nav"><button class="redondo" data-acao="cf-mes" data-v="-1" aria-label="Mês anterior">${ui.ic('esq')}</button><strong>${agora && !(EXT.planejar && ST.vista === 'calendario') ? 'Próximas contas' : esc(nomeMesCap(ym))}</strong><button class="redondo" data-acao="cf-mes" data-v="1" aria-label="Próximo mês">${ui.ic('dir')}</button>${agora ? '' : `<button class="btn mini" data-acao="cf-agora">Agora</button>`}</div>
       <div class="linha-btn topo-btn"><button class="btn pri" data-acao="cf-nova">${ui.ic('mais')} Nova conta fixa</button><label class="btn">${ui.ic('clipe')} Anexar PDF<input type="file" id="cf-arq" accept="application/pdf,.pdf" hidden></label></div></div>`;
+    // 2.1: a lista das contas ou o calendário do dinheiro do mês
+    const PL = EXT.planejar;
+    if (PL) h += `<div class="seg largo cf-vista" role="group" aria-label="Ver como"><button class="${ST.vista === 'lista' ? 'on' : ''}" data-acao="cf-vista" data-v="lista" aria-pressed="${ST.vista === 'lista'}">${ui.ic('lista')} Lista</button><button class="${ST.vista === 'calendario' ? 'on' : ''}" data-acao="cf-vista" data-v="calendario" aria-pressed="${ST.vista === 'calendario'}">${ui.ic('calendario')} Calendário</button></div>`;
+    if (PL && ST.vista === 'calendario') { h += `<div class="grade cal-tela">${PL.calendario(ym)}</div>`; $('#tela').innerHTML = h; return; }
     h += `<div class="grade contas">`;
     let atrasadas = [], aPagar = [], pagas = [], resumoHtml = '';
     if (agora) {
@@ -89,6 +93,7 @@
     const reais = aPagar.filter(i => !i.aguardando), esperando = aPagar.filter(i => i.aguardando);
     h += `<section class="card cf-lista"><div class="rot">A pagar <span class="dica">${reais.length ? dinheiro(F.soma(reais)) : ''}</span></div>${aPagar.length ? [...reais, ...esperando].map(linhaInst).join('') : vazioLista(agora ? 'Nada para pagar nos próximos 30 dias.' : 'Nada em aberto neste mês.')}</section>`;
     h += `<section class="card cf-lista"><div class="rot">${agora ? 'Pagas em ' + esc(mesSo(ymHoje())) : 'Pagas'} <span class="dica">${pagas.length ? dinheiro(F.soma(pagas)) : ''}</span></div>${pagas.length ? pagas.map(linhaInst).join('') : vazioLista('Quando um pagamento aparecer no extrato, a conta é baixada sozinha.')}</section>`;
+    if (PL && agora) { try { h += PL.cardAssinaturas(); } catch (e) { console.error(e); } } // 2.1: o caçador de assinaturas
     // busca automática
     h += cardBusca();
     // cadastro
@@ -476,6 +481,7 @@
   A['cf-mes'] = v => { const m = v === '-1' ? F.mesAnterior(ST.mes || ymHoje()) : F.mesSeguinte(ST.mes || ymHoje()); ST.mes = m === ymHoje() ? null : m; U().desenhar(); };
   A['cf-agora'] = () => { ST.mes = null; U().desenhar(); };
   A['cf-fatura'] = v => U().abrirFolha({ tipo: 'cf-fatura', id: v });
+  A['cf-vista'] = v => { ST.vista = v === 'calendario' ? 'calendario' : 'lista'; U().desenhar(); };
   A['cf-fatura-ir'] = v => { const ui = U(); ui.M.tela = 'contas'; ST.mes = null; ui.desenhar(); ui.abrirFolha({ tipo: 'cf-fatura', id: v }); };
   A['cf-nova'] = () => U().abrirFolha({ tipo: 'cf-fixa', base: { forma: 'boleto', dia: 10 } });
   A['cf-editar'] = v => { if (v) U().abrirFolha({ tipo: 'cf-fixa', id: v }); };
