@@ -2,7 +2,7 @@
    1) Abre mesmo sem internet: guarda os arquivos do app (só do próprio site; nunca dados nem chamadas ao GitHub ou à IA).
       Com internet, sempre busca a versão nova primeiro.
    2) Mostra as notificações que o Jarvis do computador manda (Web Push). */
-const VERSAO = '2.0.0';
+const VERSAO = '2.2.0';
 const CACHE = 'jarvis-app-' + VERSAO;
 const BASE = ['./', 'index.html', 'estilo.css', 'core.js', 'sync.js', 'agente.js', 'contas.js', 'ui-contas.js', 'ui-hoje.js', 'ui.js', 'icone-180.png', 'manifest.webmanifest'];
 
