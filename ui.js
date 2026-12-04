@@ -6,7 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const PC = !!window.api;
-  const VERSAO = '2.0.0';
+  const VERSAO = '2.2.0';
   // módulos extras (ex.: a aba Contas) se registram aqui antes do ui.js rodar
   const EXT = window.FinnExt = window.FinnExt || {};
   for (const k of ['telas', 'folhas', 'acoes', 'titulos', 'icones']) EXT[k] = EXT[k] || {};
@@ -97,7 +97,7 @@
     F.preparar(D);
     ganchos(D);
     if (S.carimbar(D, foto) && !semSync) N.mudou();
-    clearTimeout(tSalvar); tSalvar = setTimeout(() => Plat.salvar(D), 250);
+    clearTimeout(tSalvar); tSalvar = setTimeout(() => { Plat.salvar(D); try { window.dispatchEvent(new Event('finn-salvou')); } catch {} }, 250);
   }
   function aviso(msg, tipo = '') {
     const a = $('#toast'); a.textContent = msg; a.className = 'toast on ' + tipo;
@@ -202,7 +202,7 @@
     if (pg.falta > 0) h += `<div class="pode-falta">O saldo não cobre o que vence ${ateQuando(pg).replace(/^até /, 'até ')}: faltam ${dinheiro(pg.falta)}.</div>`;
     if (dicas && !pg.pagamento) h += `<button class="pode-dica" data-acao="pode-salario">${ic('calendario')}<span>Em que dia o salário cai? Com isso a conta fica certinha.</span>${ic('dir', 'seta')}</button>`;
     else if (dicas && pg.cartoesSemDia.length) { const c = pg.cartoesSemDia[0]; h += `<button class="pode-dica" data-acao="cartao-dia" data-v="${esc(c.chave)}">${ic('cartao')}<span>Quando vence a fatura do ${esc(c.nome)} (${dinheiro(c.fatura)})?</span>${ic('dir', 'seta')}</button>`; }
-    return h + `<div class="pode-rodape"><button class="btn link" data-acao="pode-detalhe">Ver a conta</button></div></section>`;
+    return h + `<div class="pode-rodape">${EXT.planejar ? '<button class="btn link" data-acao="pl-posso">Posso comprar?</button>' : ''}<button class="btn link" data-acao="pode-detalhe">Ver a conta</button></div></section>`;
   }
   function folhaPodeGastar() {
     const pg = podeGastar(); if (!pg) return `<div class="folha-cab"><h3>Pode gastar hoje</h3><button class="redondo" data-acao="fechar" aria-label="Fechar">${ic('fechar')}</button></div><p class="muted">Conecte seus bancos para o Jarvis calcular.</p>`;
@@ -461,7 +461,7 @@
   function telaPlanos() {
     const rb = F.rendaBase(D), det = F.rendaDetectada(D), sug = F.planoSugerido(D);
     const os = F.orcamentos(D, hojeYM());
-    let h = `<div class="grade">`;
+    let h = `<div class="grade planos">`;
     // renda
     h += `<section class="card renda"><div class="rot">Sua renda</div>`;
     if ((D.renda || []).length) {
@@ -471,6 +471,8 @@
       if (det.salario) h += `<button class="btn" data-acao="usar-detectada">Usar ${dinheiro(det.salario)} de salário como renda mensal</button>`;
     }
     h += `<button class="btn link" data-acao="renda" data-v="">${ic('mais')} Adicionar renda</button></section>`;
+    const PL = EXT.planejar || {}, pedaco = f => { try { return f ? f() || '' : ''; } catch (e) { console.error(e); return ''; } };
+    h += pedaco(PL.cardComissao); // 2.1
     // plano sugerido
     h += `<section class="card sugestao"><div class="rot">Plano sugerido <span class="dica">pelos princípios dos 3 livros</span></div>
       <ol class="passos">
@@ -491,6 +493,7 @@
     h += `<section class="card metas"><div class="rot">Metas</div>
       ${(D.metas || []).length ? D.metas.map(m => { const p = m.alvo > 0 ? Math.min(1, (m.guardado || 0) / m.alvo) : 0; return `<button class="meta" data-acao="meta" data-v="${m.id}"><div class="orc-cab"><span>${esc(m.nome)}</span><span><b>${dinheiro(m.guardado || 0)}</b> de ${dinheiro(m.alvo)}</span></div><div class="barra-uso meta-b"><i style="width:${p * 100}%"></i></div><small>${Math.round(p * 100)}%${m.mensal ? ' · ' + dinheiro(m.mensal) + ' por mês' : ''}${m.prazo ? ' · até ' + F.nomeMes(m.prazo) : ''}</small></button>`; }).join('') : '<p class="muted">Nenhuma meta ainda.</p>'}
       <button class="btn link" data-acao="meta" data-v="">${ic('mais')} Nova meta</button></section>`;
+    h += pedaco(PL.cardPatrimonio) + pedaco(PL.cardIndependencia); // 2.1
     // planos salvos
     const planos = [...(D.planos || [])].sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
     h += `<section class="card planos-salvos"><div class="rot">Planos</div>${planos.length ? planos.map(p => `<button class="plano-item" data-acao="plano" data-v="${p.id}"><div><b>${esc(p.nome)}</b>${p.ativo ? '<em class="tag ativo">ativo</em>' : ''}<small>${esc(p.resumo || '')}</small></div>${ic('dir')}</button>`).join('') : '<p class="muted">O Jarvis salva aqui os planos que vocês montarem juntos.</p>'}
@@ -514,7 +517,7 @@
   /* ---------- Ajustes ---------- */
   function blocoIA(curto) {
     return `<div class="ia-bloco"><h3>${ic('finn')} IA do Jarvis</h3>
-      ${M.iaOk ? `<p>Conectada${A.modelo ? ` (${esc(A.modelo)})` : ''}. Para trocar, cole outra chave abaixo.</p>` : `<p>Para conversar, o Jarvis usa a IA do Google (Gemini), que tem uso gratuito. Você só precisa de uma chave:</p>
+      ${M.iaOk ? `<p>Conectada${A.modelo ? ` (${esc(A.modelo)})` : ''}. Para trocar, cole outra chave abaixo.</p>${(() => { const c = A.cota ? A.cota() : null; return c && c.esgotados.length ? `<p class="muted pequeno ia-cota">A cota grátis de hoje acabou em ${c.esgotados.map(e => esc(e.modelo)).join(', ')} (volta às ${esc(c.esgotados[0].hora)}).${c.usando && !c.esgotados.some(e => e.modelo === c.usando) ? ` Enquanto isso o Jarvis usa o ${esc(c.usando)}.` : ''}</p>` : ''; })()}` : `<p>Para conversar, o Jarvis usa a IA do Google (Gemini), que tem uso gratuito. Você só precisa de uma chave:</p>
       <ol class="passos"><li>Abra o <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> e entre com sua conta Google.</li><li>Toque em <b>Create API key</b> e copie a chave (começa com <b>AIza</b>).</li><li>Cole aqui embaixo.</li></ol>`}
       <div class="linha-campo"><input type="password" id="chave-ia" placeholder="Cole a chave (começa com AQ.)" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn pri" data-acao="salvar-ia">Salvar</button></div>
       ${curto ? '' : `<p class="muted pequeno">Privacidade: no uso gratuito, o Google pode usar o que é enviado para melhorar os produtos dele. O Jarvis manda resumos e descrições das movimentações, nunca número de conta, CPF ou senha. Se preferir que nada seja usado, ative o faturamento na sua conta do Google AI Studio (custa centavos por mês nesse uso).</p>${M.iaOk ? '<button class="btn link perigo" data-acao="remover-ia">Remover a chave deste aparelho</button>' : ''}`}
@@ -1209,7 +1212,21 @@
       setTimeout(() => verificarAvisos().catch(() => {}), 20000);
       setInterval(() => verificarAvisos().catch(() => {}), 10 * 60e3);
       window.api.aoAcordar && window.api.aoAcordar(() => verificarBancos('acordou'));
+      // 2.2: o deck do celular mostra o "Pode gastar hoje" numa tecla e tem a tecla "Atualizar extrato"
+      if (window.api.aoDeckJarvis) window.api.aoDeckJarvis(o => { if (o && o.acao === 'extrato') atualizarBancos(); });
+      if (window.api.deckJarvisInfo) { const mandar = () => { try { const pg = podeGastar(); if (!pg) return window.api.deckJarvisInfo({ pode: null }); const uso = pg.porDia > 0 ? pg.gastouHoje / pg.porDia : (pg.gastouHoje > 0 ? 2 : 0); window.api.deckJarvisInfo({ pode: { valor: pg.porDia, porDia: true, ate: pg.ate || '', estado: pg.sobraHoje < 0 || uso > 1 ? 'passou' : uso >= .8 ? 'quase' : 'ok' } }); } catch {} }; mandar(); setInterval(mandar, 60e3); window.addEventListener('finn-salvou', mandar); }
       window.api.aoAvisoBelvo && window.api.aoAvisoBelvo(t => { if (M.belvoOcupado) { M.belvoOcupado = t; if (M.tela === 'ajustes') desenhar(); } });
+      // 2.1: a taxa do CDI uma vez por dia (o "Posso comprar?" compara parcelar com pagar à vista; vai para o iPhone junto)
+      if (window.api.cdi) {
+        const lerCdi = async () => {
+          const p = F.perfil(D), c = p.cdi;
+          if (c && c.em && Date.now() - Date.parse(c.em) < 20 * 3600e3) return;
+          const r = await window.api.cdi().catch(() => null);
+          if (!r || !(r.taxa > 0)) return;
+          p.cdi = { taxa: r.taxa, data: r.data || null, em: new Date().toISOString() }; salvar();
+        };
+        setTimeout(lerCdi, 15000); setInterval(lerCdi, 6 * 3600e3);
+      }
     }
   }
 
