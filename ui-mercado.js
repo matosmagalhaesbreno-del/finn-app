@@ -68,7 +68,7 @@
     return `<section class="card largo mc-compra"><div class="rot">${ui.ic('carrinho')} Próxima compra${c.ultimaAtualizacao ? `<span class="dica">preços de ${esc(quandoFoi(c.ultimaAtualizacao))}</span>` : ''}</div>
       <div class="mc-linha"><span class="mc-rot">Quando</span><div class="chips">${opDatas.map(([d, n]) => `<button class="chip ${data === d ? 'on' : ''}" data-acao="mc-data" data-v="${d}">${n}${n === 'Sábado' ? ` <em>${dataCurta(d)}</em>` : ''}</button>`).join('')}<label class="chip mc-outro-dia ${opDatas.some(o => o[0] === data) ? '' : 'on'}">${opDatas.some(o => o[0] === data) ? 'Outro dia' : esc(dataCurta(data))}<input type="date" id="mc-dia" min="${F.hoje()}" value="${data}" aria-label="Escolher o dia da compra"></label></div></div>
       <div class="mc-linha"><span class="mc-rot">Onde</span><div class="chips">${meus.map(m => `<button class="chip ${sel.includes(m.rede) ? 'on' : ''}" data-acao="mc-rede" data-v="${esc(m.rede)}" aria-pressed="${sel.includes(m.rede)}">${ponto(m.rede)}${esc(curto(m.rede))}</button>`).join('')}<button class="chip mc-chip-mais" data-acao="mc-mercados" aria-label="Meus mercados">${ui.ic('mais')}</button></div></div>
-      <div class="linha-btn"><button class="btn pri" data-acao="mc-comparar" ${sel.length ? '' : 'disabled'}>${ui.ic('balanca')} Comparar preços</button>
+      <div class="linha-btn"><button class="btn pri" data-acao="mc-comparar" ${sel.length ? '' : 'disabled'}>${ui.ic('balanca')} Comparar agora</button>
         <button class="btn" data-acao="mc-atualizar" ${ocup ? 'disabled' : ''}>${ocup ? '<span class="giro"></span> Atualizando…' : ui.ic('atualizar') + ' Atualizar preços'}</button>
         ${ida && ida.data <= F.hoje() ? `<button class="btn link" data-acao="mc-concluir" data-v="${ida.id}">${ui.ic('check')} Já fiz a compra</button>` : ''}</div>
       ${ida ? `<p class="muted pequeno mc-planejada">${ui.ic('calendario')} Compra planejada para ${esc(M.quandoTxt(ida.data))} (${dataCurta(ida.data)}).${ui.PC && c.avisar ? ` No dia, às ${esc(c.hora)}, o Jarvis atualiza os preços e te avisa.` : ''}</p>` : ''}
@@ -91,12 +91,17 @@
       <tfoot><tr><th>Itens com preço</th>${cols.map(id => `<td>${tot(id).cobertos} de ${r.linhas.length}</td>`).join('')}</tr>
       ${r.base === 'comuns' ? `<tr class="mc-tot"><th>Nos ${r.comuns} em comum</th>${cols.map(id => `<td class="${id === r.melhor ? 'mc-melhor' : ''}">${r.totaisComuns[id] != null ? `<b>${dinheiro(r.totaisComuns[id])}</b>` : '—'}</td>`).join('')}</tr>` : ''}
       <tr><th>Mais barato em</th>${cols.map(id => `<td>${tot(id).vence}</td>`).join('')}</tr></tfoot></table></div>` : '';
+    const placar = (() => {
+      const n = r.linhas.length, ps = r.porRede.filter(p => p.cobertos > 0).sort((a, b) => b.vence - a.vence || b.cobertos - a.cobertos);
+      if (ps.length < 2 || !ps.some(p => p.vence > 0)) return '';
+      return `<div class="mc-placar"><div class="mc-placar-rot">Mais barato em quantos itens</div>${ps.map(p => `<div class="mc-pl${p.rede === r.melhor ? ' on' : ''}"><span class="mc-pl-nome">${ponto(p.rede)}${esc(curto(p.rede))}</span><span class="mc-pl-barra" aria-hidden="true"><i style="width:${p.vence ? Math.max(4, Math.round(p.vence / n * 100)) : 0}%"></i></span><span class="mc-pl-n">${p.vence} de ${n}</span></div>`).join('')}</div>`;
+    })();
     const div = r.dividir ? `<div class="mc-dividir">${ui.ic('divide')}<div><b>Dividindo com o ${esc(nomeR(r.dividir.outra))}: mais ${dinheiro(r.dividir.economia)}</b><p>${r.dividir.mover.map(m => `${esc(m.item.nome)} (−${dinheiro(m.economia)})`).join(' · ')}</p></div></div>` : '';
     return `<section class="card largo mc-comp">${cab}
-      <div class="mc-reco">${ui.markdown(r.texto)}</div>${div}${tabela}
+      <div class="mc-reco">${ui.markdown(r.texto)}</div>${placar}${div}${tabela}
       ${r.avisos.length ? `<ul class="mc-avisos">${r.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
       ${cols.length ? `<p class="muted pequeno">Toque num preço para ver o produto e a origem. ${r.linhas.some(l => Object.values(l.por).some(x => x.difTam)) ? '* tamanho diferente, comparado pelo preço por kg/L/unidade.' : ''}</p>` : ''}
-      ${r.semPreco.length ? `<div class="linha-btn"><button class="btn" data-acao="mc-encarte">${ui.ic('folheto')} Ler encarte</button><button class="btn" data-acao="mc-preco">${ui.ic('etiqueta')} Anotar preço</button>${ui.M.iaOk ? `<button class="btn" data-acao="mc-web" ${ST.ocupado.web ? 'disabled' : ''}>${ST.ocupado.web ? '<span class="giro"></span> Procurando…' : ui.ic('globo') + ' Procurar na web'}</button>` : ''}</div>` : ''}
+      ${r.semPreco.length ? `<div class="linha-btn"><button class="btn pri" data-acao="mc-buscar-precos" ${ST.ocupado.atualizar ? 'disabled' : ''}>${ST.ocupado.atualizar ? '<span class="giro"></span> Buscando…' : ui.ic('atualizar') + ' Buscar preços agora'}</button><button class="btn" data-acao="mc-encarte">${ui.ic('folheto')} Ler encarte</button><button class="btn" data-acao="mc-preco">${ui.ic('etiqueta')} Anotar preço</button>${ui.M.iaOk ? (() => { const bl = ui.A.buscaLivre ? ui.A.buscaLivre() : { livre: true }; return bl.livre ? `<button class="btn" data-acao="mc-web" ${ST.ocupado.web ? 'disabled' : ''}>${ST.ocupado.web ? '<span class="giro"></span> Procurando…' : ui.ic('globo') + ' Procurar na web'}</button>` : `<button class="btn" disabled title="A busca na web da IA está sem cota grátis hoje">${ui.ic('globo')} Busca na web volta às ${esc(bl.hora)}</button>`; })() : ''}</div>` : ''}
       ${ST.analise ? `<div class="mc-analise">${ui.ic('finn')}<div>${ui.markdown(ST.analise)}</div></div>` : (ui.M.iaOk && r.ativas.length >= 2 ? `<button class="btn link" data-acao="mc-analise" ${ST.ocupado.analise ? 'disabled' : ''}>${ST.ocupado.analise ? '<span class="giro"></span> O Jarvis está analisando…' : ui.ic('finn') + ' Análise do Jarvis'}</button>` : '')}</section>`;
   }
   function cardLista() {
@@ -110,8 +115,9 @@
         <button class="tf-txt" data-acao="mc-item" data-v="${esc(i.id)}"><b>${i.qtd > 1 ? i.qtd + '× ' : ''}${esc(i.nome)}</b>${sub ? `<small class="${rt && rt.acabando ? 'mc-acabando' : ''}">${esc(sub)}</small>` : ''}</button></div>`;
     };
     return `<section class="card mc-lista"><div class="rot">${ui.ic('lista')} Lista de compras<span class="dica">${ativos} ite${ativos === 1 ? 'm' : 'ns'}</span></div>
-      <form class="tf-add" id="mc-add"><input id="mc-add-txt" placeholder="Ex.: 2 leite integral 1L" autocomplete="off" enterkeyhint="done" aria-label="Novo item da lista"><button class="redondo" type="submit" aria-label="Adicionar">${ui.ic('mais')}</button></form>
-      <div class="tf-lista">${todos.map(linha).join('') || '<p class="muted pequeno">Escreva o que você compra sempre: arroz 5kg, feijão 1kg, café 500g… O círculo tira o item só desta compra.</p>'}</div>
+      ${window.MercadoCatalogo ? `<button class="btn largo mc-cat-abrir" data-acao="mc-catalogo">${ui.ic('lista')} Escolher dos produtos básicos</button>` : ''}
+      <form class="tf-add" id="mc-add"><input id="mc-add-txt" placeholder="Ou escreva: 2 leite integral 1L" autocomplete="off" enterkeyhint="done" aria-label="Novo item da lista"><button class="redondo" type="submit" aria-label="Adicionar">${ui.ic('mais')}</button></form>
+      <div class="tf-lista">${todos.map(linha).join('') || '<p class="muted pequeno">Marque o que você compra nos produtos básicos ou escreva aqui (arroz 5kg, feijão 1kg, café 500g…). O círculo tira o item só desta compra.</p>'}</div>
       ${sug.length ? `<div class="mc-sug"><small>Você costuma comprar</small><div class="chips">${sug.map((s, k) => `<button class="chip" data-acao="mc-sug" data-v="${k}">${ui.ic('mais')} ${esc(s.nome)}${s.intervalo ? ` <em>a cada ${s.intervalo} d</em>` : ''}</button>`).join('')}</div></div>` : ''}</section>`;
   }
   function cardAlertas() {
@@ -434,21 +440,93 @@
     const el = $('.mc-comp'); if (el && ui.celular()) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (ui.M.iaOk) M.conferir({ A: ui.A, D, res: ST.res }).then(n => { if (n) { calcular(); ida.resultado = M.resumoGuardado(D, ST.res); ui.salvar(); redesenhar(); } }).catch(e => console.warn('conferir:', e.message));
   };
-  A['mc-atualizar'] = async () => {
+  async function buscarPrecos({ motivo = 'manual' } = {}) {
     const ui = U(), D = ui.D, redes = redesSel();
     if (!ui.PC) {
       if (!perfilPronto()) return;
-      M.pedir(D, 'atualizar', { redes }); ui.salvar(); redesenhar(); ui.aviso('Pedi ao computador para atualizar os preços');
+      M.pedir(D, 'atualizar', { redes }); ui.salvar(); redesenhar(); ui.aviso(motivo === 'manual' ? 'Pedi ao computador para atualizar os preços' : 'Pedi ao computador os preços que faltam: chegam em 1 ou 2 minutos se ele estiver ligado');
       return;
     }
+    if (ST.ocupado.atualizar) return;
     ST.ocupado.atualizar = true; ST.ocupado.atualizarMsg = 'Lendo os preços…'; redesenhar();
     try {
-      const rel = await atualizarPC({ redes, motivo: 'manual' });
+      const rel = await atualizarPC({ redes, motivo });
       ST.res = null; calcular();
       const sem = redes.filter(r => { const i = M.info(D, r); return !i.encarte && !i.site; });
       ui.aviso(rel.erros.length ? rel.erros[0] : `${rel.encartes ? rel.encartes + ' encarte(s) e ' : ''}${rel.online} preço(s) de site atualizados${sem.length ? '' : ''}`, rel.erros.length ? 'erro' : undefined);
       if (sem.length && !rel.encartes && !rel.online) ui.aviso(`${sem.map(nomeR).join(', ')}: sem link de encarte ou site. Use “Ler encarte” ou as notas.`);
     } finally { ST.ocupado.atualizar = false; redesenhar(); }
+  }
+  A['mc-atualizar'] = () => buscarPrecos({ motivo: 'manual' });
+  A['mc-buscar-precos'] = async () => { await buscarPrecos({ motivo: 'auto' }); if (U().PC) A['mc-comparar'](); };
+  /* ---------- produtos básicos (catálogo) ---------- */
+  const K = () => window.MercadoCatalogo;
+  const semAcento = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  ST.cat = 'essenciais'; ST.catQ = '';
+  function linhaCatalogo(p, ctx) {
+    const ui = U(), on = K().marcado(ui.D, p);
+    const pr = ctx.redes.length ? K().precoConhecido(ui.D, p, ctx) : null;
+    return `<button class="mc-cat-it${on ? ' on' : ''}" data-acao="mc-cat-tog" data-v="${esc(p.id)}" aria-pressed="${on}"><span class="mc-cat-ck" aria-hidden="true">${ui.ic('check')}</span><span class="mc-cat-txt"><b>${esc(p.nome)}</b><small>${esc(p.tam)}${pr ? ` · <span class="mc-cat-preco">${dinheiro(pr.custo)} no ${esc(curto(pr.rede))}</span>` : ''}</small></span></button>`;
+  }
+  function listaCatalogo() {
+    const ui = U(), D = ui.D, q = ST.catQ.trim(), ps = K().listar({ cat: ST.cat, q });
+    const redes = M.meusMercados(D).map(m => m.rede), ctx = { redes, grupos: redes.length ? M.porRedeDe(D) : null, data: dataSel() };
+    let h = ps.map(p => linhaCatalogo(p, ctx)).join('');
+    if (q && !ps.some(p => semAcento(p.nome) === semAcento(q))) h += `<button class="mc-cat-it mc-cat-novo" data-acao="mc-cat-add"><span class="mc-cat-ck" aria-hidden="true">${ui.ic('mais')}</span><span class="mc-cat-txt"><b>Adicionar “${esc(q)}”</b><small>${ps.length ? 'Não é nenhum desses? Põe do seu jeito na lista' : 'Não está nos básicos: põe do seu jeito na lista'}</small></span></button>`;
+    return h || '<p class="muted pequeno">Nada por aqui.</p>';
+  }
+  function abasCatalogo() {
+    const cont = K().contar(U().D), q = !!ST.catQ.trim();
+    return K().CATS.map(c => { const on = ST.cat === c.id && !q; return `<button class="chip${on ? ' on' : ''}" role="tab" aria-selected="${on}" data-acao="mc-cat-aba" data-v="${c.id}">${esc(c.nome)}${cont.por[c.id] ? ` <em>${cont.por[c.id]}</em>` : ''}</button>`; }).join('');
+  }
+  function peCatalogo() {
+    const ui = U(), n = M.itensAtivos(ui.D).length;
+    return `<span class="mc-cat-n"><b>${n}</b> ${n === 1 ? 'item' : 'itens'} na lista</span><button class="btn pri" data-acao="mc-cat-comparar" ${n ? '' : 'disabled'}>${ui.ic('balanca')} Comparar agora</button>`;
+  }
+  EXT.folhas['mc-catalogo'] = () => {
+    const ui = U();
+    return `<div class="mc-catalogo"><div class="folha-cab"><h3>Produtos básicos</h3><button class="redondo" data-acao="fechar" aria-label="Fechar">${ui.ic('fechar')}</button></div>
+      <p class="muted pequeno mc-cat-dica">Toque para pôr ou tirar da lista. Depois, “Comparar agora” mostra em qual mercado a maior parte sai mais barata.</p>
+      <input type="search" id="mc-cat-q" class="mc-cat-busca" placeholder="Buscar: arroz, detergente, banana…" value="${esc(ST.catQ)}" autocomplete="off" enterkeyhint="search" aria-label="Buscar produto">
+      <div class="mc-cat-abas" role="tablist" aria-label="Categorias">${abasCatalogo()}</div>
+      <div id="mc-cat-lista" class="mc-cat-lista">${listaCatalogo()}</div>
+      <div id="mc-cat-pe" class="mc-cat-pe">${peCatalogo()}</div></div>`;
+  };
+  let catTimer = null;
+  const catFundo = () => { clearTimeout(catTimer); catTimer = setTimeout(() => { ST.res = null; redesenhar(); }, 350); };
+  const catAtualizarPartes = () => { const a = $('.mc-cat-abas'); if (a) a.innerHTML = abasCatalogo(); const pe = $('#mc-cat-pe'); if (pe) pe.innerHTML = peCatalogo(); };
+  A['mc-catalogo'] = () => { ST.catQ = ''; ST.cat = 'essenciais'; U().abrirFolha({ tipo: 'mc-catalogo' }); };
+  A['mc-cat-aba'] = v => {
+    ST.cat = K().CATS.some(c => c.id === v) ? v : 'essenciais'; ST.catQ = '';
+    const i = $('#mc-cat-q'); if (i) i.value = '';
+    const l = $('#mc-cat-lista'); if (l) l.innerHTML = listaCatalogo();
+    catAtualizarPartes();
+    const ab = $('.mc-cat-abas .chip.on'); if (ab) ab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const fc = $('#folha .folha-corpo'), top = $('.mc-cat-busca'); if (fc && top) fc.scrollTop = Math.min(fc.scrollTop, Math.max(0, top.offsetTop - 12));
+  };
+  A['mc-cat-tog'] = (v, b) => {
+    const ui = U(), on = K().alternar(ui.D, v); if (on === null) return;
+    ui.salvar();
+    if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    catAtualizarPartes(); catFundo();
+  };
+  A['mc-cat-add'] = () => {
+    const ui = U(), it = M.lerItem(ST.catQ); if (!it) return;
+    (ui.D.compras = ui.D.compras || []).push(M.novoItem(it)); ui.salvar();
+    ui.aviso(`${M.descItem(it)} na lista`);
+    ST.catQ = ''; const i = $('#mc-cat-q'); if (i) i.value = '';
+    const l = $('#mc-cat-lista'); if (l) l.innerHTML = listaCatalogo();
+    catAtualizarPartes(); catFundo();
+  };
+  A['mc-cat-comparar'] = async () => {
+    const ui = U(), D = ui.D;
+    ui.fecharFolha();
+    if (!M.meusMercados(D).length) { ST.res = null; redesenhar(); ui.aviso('Antes, escolha os mercados onde você compra'); A['mc-perto'](); return; }
+    if (!redesSel().length) ST.redes = null;
+    A['mc-comparar']();
+    const r = ST.res;
+    // faltou preço? o Jarvis vai atrás agora (no PC lê os sites e os encartes da semana; no iPhone pede ao PC)
+    if (r && (r.semPreco.length || r.ativas.length < 2)) { await buscarPrecos({ motivo: 'auto' }); if (ui.PC) A['mc-comparar'](); }
   };
   A['mc-concluir'] = v => { const ui = U(); if (!ui.certeza('Marcar a compra como feita? Os itens “só desta vez” saem da lista e os outros voltam para a próxima.')) return; M.concluirIda(ui.D, v); ST.res = null; ST.data = null; ui.salvar(); redesenhar(); ui.aviso('Compra concluída'); };
   A['mc-analise'] = async () => {
@@ -585,6 +663,12 @@
   };
 
   /* ---------- formulários e arquivos ---------- */
+  document.addEventListener('input', ev => {
+    if (!ev.target || ev.target.id !== 'mc-cat-q') return;
+    ST.catQ = ev.target.value;
+    const l = $('#mc-cat-lista'); if (l) l.innerHTML = listaCatalogo();
+    const a = $('.mc-cat-abas'); if (a) a.innerHTML = abasCatalogo();
+  });
   document.addEventListener('submit', ev => {
     if (ev.target.id !== 'mc-add') return;
     ev.preventDefault();
