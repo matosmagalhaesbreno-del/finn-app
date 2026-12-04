@@ -111,7 +111,7 @@
       <div class="pode-valor">${(() => { const v = dinheiro(pg.porDia), k = v.lastIndexOf(','); return esc(v.slice(0, k)) + '<small>' + esc(v.slice(k)) + '</small>'; })()}</div>
       <p class="pode-sub">${pg.sobraHoje >= 0 ? `Sobram <b>${dinheiro(pg.sobraHoje)}</b> hoje` : `Passou <b class="vermelho">${dinheiro(-pg.sobraHoje)}</b> hoje`} · ${s.estimado ? '≈\u00a0' : ''}${dinheiro(s.total)} nas contas</p>
       ${pg.falta > 0 ? `<div class="pode-falta">O saldo não cobre as contas até o salário: faltam ${dinheiro(pg.falta)}.</div>` : ''}
-      ${prox}<div class="linha-btn"><button class="btn" data-tela="inicio">Ver finanças</button></div></section>`;
+      ${prox}<div class="linha-btn"><button class="btn" data-tela="inicio">Ver finanças</button>${EXT.planejar ? '<button class="btn" data-acao="pl-posso">Posso comprar?</button>' : ''}</div></section>`;
     return `<section class="card dinheiro-card"><div class="rot">${ui.ic('carteira')} Dinheiro</div>
       <div class="grande menor">${dinheiro(s.total)}<small>nas contas</small></div>
       <div class="linha-valor"><span>${esc(F.nomeMes(mes).replace(/ de \d{4}/, ''))}</span><b class="pequeno-val"><span class="verde">+${dinheiro(rm.entradas)}</span> · −${dinheiro(rm.saidas)}</b></div>
