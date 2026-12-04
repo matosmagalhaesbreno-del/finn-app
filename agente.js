@@ -7,6 +7,47 @@
 
   const MODELOS_PADRAO = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
 
+  /* ---------- cota gratuita (2.2) ----------
+     No plano grátis do Google cada modelo tem a própria cota: por minuto e por dia (o dia vira à meia-noite do
+     Pacífico). O Jarvis lê o erro 429, espera quando é a cota do minuto, e quando acaba a cota do dia de um modelo
+     passa sozinho para outro modelo da mesma chave, lembrando até a virada. A busca na web (Google Search) só tem
+     cota grátis nos modelos 2.x, então ela começa por eles. */
+  const ESGOTADO = 'jarvis-ia-esgotado';
+  const guardado = { ler() { try { return JSON.parse((G.localStorage && G.localStorage.getItem(ESGOTADO)) || '{}') || {}; } catch { return {}; } }, por(o) { try { if (G.localStorage) G.localStorage.setItem(ESGOTADO, JSON.stringify(o)); } catch {} } };
+  let esgotados = guardado.ler(); // modelo → até quando (ms)
+  // a próxima meia-noite no horário do Pacífico (quando a cota do dia volta)
+  function viradaDaCota(agora = Date.now()) {
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(agora)).map(x => [x.type, x.value]));
+      const passou = ((+p.hour % 24) * 3600 + +p.minute * 60 + +p.second) * 1000;
+      return agora - passou + 24 * 3600e3 + 60e3; // um minuto de folga depois da virada
+    } catch { return agora + 12 * 3600e3; }
+  }
+  const horaBR = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+  function esgotado(modelo, agora = Date.now()) {
+    const ate = esgotados[modelo];
+    if (ate && ate > agora) return ate;
+    if (ate) { delete esgotados[modelo]; guardado.por(esgotados); }
+    return 0;
+  }
+  function marcarEsgotado(modelo, ate) { if (!modelo) return; esgotados[modelo] = ate; guardado.por(esgotados); }
+  // o que o 429 diz: cota do minuto, do dia, cota zero no projeto, ou da busca na web
+  function lerCota(json) {
+    const e = (json && json.error) || {}, det = Array.isArray(e.details) ? e.details : [], msg = String(e.message || '');
+    const viol = det.flatMap(d => Array.isArray(d.violations) ? d.violations : []);
+    const ids = viol.map(v => `${v.quotaId || ''} ${v.quotaMetric || ''}`).join(' ') + ' ' + msg;
+    const info = det.find(d => /RetryInfo/.test(d['@type'] || ''));
+    let espera = info && info.retryDelay ? parseFloat(info.retryDelay) : NaN;
+    if (!Number.isFinite(espera)) { const m = msg.match(/retry in ([\d.]+)\s*s/i); espera = m ? parseFloat(m[1]) : NaN; }
+    const zero = viol.some(v => String(v.quotaValue) === '0') || /limit:\s*0\b/.test(msg);
+    const busca = /search|grounding/i.test(ids);
+    const tipo = /PerDay|per_day|PerProjectPerDay|daily|RPD/i.test(ids) ? 'dia' : /PerMinute|per_minute|RPM|TPM/i.test(ids) ? 'minuto' : zero ? 'dia' : '?';
+    return { tipo, espera: Number.isFinite(espera) ? Math.ceil(espera) : null, busca, zero };
+  }
+  const usaBusca = corpo => !!(corpo && Array.isArray(corpo.tools) && corpo.tools.some(t => t && (t.googleSearch || t.google_search || t.googleSearchRetrieval)));
+  const versao = n => parseFloat((String(n).match(/gemini-([\d.]+)/) || [])[1] || 0);
+  const dorme = ms => new Promise(ok => setTimeout(ok, ms));
+
   /* ---------- ferramentas que a IA pode usar ---------- */
   const S = (type, description, extra) => ({ type, ...(description ? { description } : {}), ...extra });
   const FERRAMENTAS = [
@@ -386,16 +427,66 @@ DADOS ATUAIS
       return { texto: 'Fiz o que deu, mas a conversa ficou longa demais. Me pergunte de novo de forma mais direta?', acoes };
     },
 
-    async pedir(modelo, corpo) {
-      for (let t = 0; t < 3; t++) {
+    // os modelos que esta chave pode usar, na ordem de preferência (cada um tem a própria cota grátis)
+    async cadeia({ busca = false } = {}) {
+      if (!this._nomes || Date.now() - (this._nomesEm || 0) > 6 * 3600e3) {
+        let nomes = [];
+        try {
+          const r = this.modelos ? await this.modelos() : null;
+          if (r && r.status === 200 && r.json && r.json.models) nomes = r.json.models.filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+        } catch {}
+        if (nomes.length) { this._nomes = nomes; this._nomesEm = Date.now(); } else if (!this._nomes) this._nomes = MODELOS_PADRAO.slice();
+      }
+      const nomes = this._nomes;
+      const flash = nomes.filter(n => /^gemini-[\d.]+-flash$/.test(n)).sort((a, b) => versao(b) - versao(a));
+      const lite = nomes.filter(n => /^gemini-[\d.]+-flash-lite$/.test(n)).sort((a, b) => versao(b) - versao(a));
+      let lista = [this.modelo, ...flash, ...lite, ...MODELOS_PADRAO.filter(n => nomes.includes(n))].filter(Boolean);
+      lista = lista.filter((n, i) => lista.indexOf(n) === i);
+      if (busca) { const doisX = n => versao(n) > 0 && versao(n) < 3; lista = [...lista.filter(doisX), ...lista.filter(n => !doisX(n))]; }
+      return lista;
+    },
+    // quais modelos estão sem cota agora e até quando (para Ajustes)
+    cota() { const agora = Date.now(); return { usando: this.ultimoModelo || this.modelo || null, esgotados: Object.entries(esgotados).filter(([m, t]) => t > agora && m !== 'busca').map(([modelo, ate]) => ({ modelo, ate, hora: horaBR(ate - 60e3) })) }; },
+    // a busca na web ainda tem cota grátis hoje? (se acabou em todos os modelos, volta na virada)
+    buscaLivre() { const t = esgotado('busca'); return t ? { livre: false, hora: horaBR(t - 60e3) } : { livre: true }; },
+
+    async pedir(modelo, corpo, { trocar = true } = {}) {
+      const busca = usaBusca(corpo), tentados = new Set();
+      let atual = modelo || this.modelo || MODELOS_PADRAO[0], esperou = false, ultima = null, so429zero = true, teve429 = false, falhas = 0;
+      const proximo = async () => { const l = await this.cadeia({ busca }); return l.find(n => !tentados.has(n) && !esgotado(n)) || null; };
+      if (trocar && (esgotado(atual) || (busca && !(versao(atual) > 0 && versao(atual) < 3)))) { const p = await proximo(); if (p) atual = p; }
+      for (let volta = 0; volta < 12; volta++) {
         let r;
-        try { r = await this.chamada(modelo, corpo); } catch (e) { throw new Error(/fetch|network|load failed/i.test(e.message) ? 'Sem internet no momento.' : e.message); }
-        if (r.status === 200) return r.json;
-        if (r.status === 404 && t === 0 && !/pro/.test(modelo)) { this.modelo = modelo = await this.escolherModelo(); continue; }
-        if ((r.status === 503 || r.status === 500 || r.status === 502) && t < 2) { await new Promise(ok => setTimeout(ok, 1500 * (t + 1))); continue; }
+        try { r = await this.chamada(atual, corpo); } catch (e) { throw new Error(/fetch|network|load failed/i.test(e.message) ? 'Sem internet no momento.' : e.message); }
+        if (r.status === 200) { this.ultimoModelo = atual; return r.json; }
+        const msg = (r.json && r.json.error && r.json.error.message) || '';
+        if ((r.status === 503 || r.status === 500 || r.status === 502) && falhas < 2) { falhas++; await dorme(1500 * falhas); continue; }
+        if (r.status === 404) { // o modelo saiu do ar: escolhe outro
+          tentados.add(atual); this._nomes = null;
+          if (atual === this.modelo && !/pro/.test(atual)) { try { this.modelo = await this.escolherModelo(); } catch {} }
+          const p = trocar ? await proximo() : null; if (p) { atual = p; continue; }
+          throw new Error(erroAmigavel(r.status, r.json));
+        }
+        if (r.status === 429) {
+          const q = lerCota(r.json); ultima = q; teve429 = true; if (!q.zero) so429zero = false;
+          // cota do minuto (ou 429 sem detalhe): espera uma vez e tenta de novo no mesmo modelo
+          if (q.tipo !== 'dia' && !esperou && (q.espera == null || q.espera <= 20)) { esperou = true; await dorme(((q.espera || (q.tipo === 'minuto' ? 8 : 4)) + 1) * 1000); continue; }
+          // cota do dia (ou zero) deste modelo: fica de lado até a virada; a do minuto, só pelo tempo pedido
+          marcarEsgotado(atual, q.tipo === 'dia' ? viradaDaCota() : Date.now() + Math.max(30, q.espera || (q.tipo === 'minuto' ? 60 : 300)) * 1000);
+          tentados.add(atual);
+          const p = trocar ? await proximo() : null; if (p) { atual = p; continue; }
+          if (so429zero && !busca) throw new Error(erroAmigavel(429, { error: { message: 'limit: 0' } }));
+          if (busca && q.tipo === 'dia') marcarEsgotado('busca', viradaDaCota()); // sem busca grátis até a virada: o botão fica apagado
+          throw new Error(mensagemCota(q, busca));
+        }
+        if (r.status === 400 && busca && /search|grounding|tool/i.test(msg)) { // esse modelo não faz busca na web
+          tentados.add(atual); const p = trocar ? await proximo() : null; if (p) { atual = p; continue; }
+          marcarEsgotado('busca', viradaDaCota());
+          throw new Error(mensagemCota({ tipo: 'dia' }, true));
+        }
         throw new Error(erroAmigavel(r.status, r.json));
       }
-      throw new Error('A IA está sobrecarregada agora. Tente de novo em instantes.');
+      throw new Error(teve429 && ultima ? mensagemCota(ultima, busca) : 'A IA está sobrecarregada agora. Tente de novo em instantes.');
     },
   };
 
@@ -449,12 +540,17 @@ Não invente dados que não estão aqui. Se faltar algo importante (ex.: o valor
     return Agente.responder(PEDIDO_RAIOX, D, { ...opcoes, anexo: dossie(D), modelo: forte, temperatura: 0.35 });
   }
 
+  function mensagemCota(q, busca) {
+    if (busca) return 'A busca na web da IA está sem cota grátis na sua chave agora. Use “Ler encarte” com a foto ou o link do folheto, anote o preço, ou toque em Atualizar no computador.';
+    if (q && q.tipo !== 'dia') return `Muitos pedidos à IA em pouco tempo. Tente de novo em ${q.espera ? q.espera + ' segundos' : 'um minuto'}.`;
+    return `A cota grátis da IA de hoje acabou em todos os modelos da sua chave. Ela volta às ${horaBR(viradaDaCota() - 60e3)} (horário de Brasília).`;
+  }
   function erroAmigavel(status, json) {
     const msg = (json && json.error && json.error.message) || '';
     if (status === 400 && /API key|api_key|API_KEY_INVALID/i.test(msg)) return 'A chave da IA não é válida. Confira em Ajustes.';
     if (status === 401 || status === 403) return /ACCESS_TOKEN_TYPE|OAuth/i.test(msg) ? 'O Google recusou a chave da IA (401). No AI Studio, confira se a chave está ativa e liberada para a Gemini API, ou gere outra e cole em Ajustes.' : 'A chave da IA não tem acesso. Gere uma nova em Ajustes.';
     if (status === 429 && /limit:\s*0\b/.test(msg)) return 'Esse projeto do Google está sem cota gratuita da IA (limite 0). No AI Studio, crie a chave num projeto novo e cole em Ajustes.';
-    if (status === 429) return 'Bateu o limite gratuito da IA por agora. Espere um minuto e tente de novo (se repetir, só amanhã).';
+    if (status === 429) return 'A IA está no limite de pedidos agora. Tente de novo em um minuto.';
     if (status === 400) return 'A IA recusou o pedido: ' + (msg || 'erro 400');
     return `A IA respondeu com erro ${status}${msg ? ': ' + msg : ''}.`;
   }
@@ -466,6 +562,10 @@ Não invente dados que não estão aqui. Se faltar algo importante (ex.: o valor
   Agente.executar = executar;
   Agente.instrucoes = instrucoes;
   Agente.erroAmigavel = erroAmigavel;
+  Agente.lerCota = lerCota;
+  Agente.viradaDaCota = viradaDaCota;
+  Agente.mensagemCota = mensagemCota;
+  Agente._limparCota = () => { esgotados = {}; guardado.por(esgotados); };
   Agente.dossie = dossie;
   Agente.raioX = raioX;
   Agente.PEDIDO_RAIOX = PEDIDO_RAIOX;
