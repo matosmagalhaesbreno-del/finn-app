@@ -553,7 +553,8 @@
     'tarefas', 'agenda', 'emails', 'briefings', 'atalhos', 'notas', 'biblioteca',
     'compras', 'mercados', 'idas', 'encartes', 'notasFiscais', 'precosSite', 'precos', 'pedidosMercado', 'habitos', 'checkins',
     'sinais', // sinais: recados pequenos entre o PC e o iPhone (ex.: "atualiza os bancos"; quando cada banco foi lido)
-    'saldosAno']; // 2.0: saldos de 31/12 de cada ano, para o Imposto de Renda
+    'saldosAno', // 2.0: saldos de 31/12 de cada ano, para o Imposto de Renda
+    'assinaturas', 'bens', 'comissoes', 'patrimonio']; // 2.1: decisões sobre assinaturas, bens e dívidas, comissões, patrimônio de cada mês
   function vazio() { const D = { apagados: {} }; COLECOES.forEach(c => D[c] = []); perfil(D); return D; }
   function normaliza(D) {
     D = D || {};
@@ -578,7 +579,7 @@
     GRUPOS, ORDEM_GRUPOS, CATS, CAT, grupoDe, perfil, categorizar, recategorizar, nomeCurto, chaveLoja, preparar, conta,
     noPeriodo, datasDisponiveis, mesesDisponiveis, resumo, resumoMes, resumo30, contasFixas, rendaMensal, rendaDetectada, saldos, saldoAoVivo,
     orcamentos, alertas, rendaBase, tipico30, avulsasGrandes, medias, projecao, planoSugerido, incorporar, digital, COLECOES, vazio, normaliza, csv,
-    pascoa, feriados, ehDiaUtil, diaUtil, proximoPagamento, saldoAnual,
+    pascoa, feriados, ehDiaUtil, diaUtil, proximoPagamento, saldoAnual, dataDaRenda,
   };
   G.Finn = API;
   if (typeof module !== 'undefined') module.exports = API;
