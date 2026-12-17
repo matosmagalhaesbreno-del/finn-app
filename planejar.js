@@ -317,7 +317,7 @@
   const FINANCEIRO = new Set(['conta', 'poupanca', 'investimento', 'reserva']);
   function patrimonio(D, h = hoje()) {
     const s = F.saldos(D);
-    const ativos = s.contas.map(c => ({ nome: c.tipo === 'poupanca' ? `${c.banco} · poupança` : c.banco, valor: r2(c.saldo), tipo: c.tipo === 'poupanca' ? 'poupanca' : 'conta', banco: c.banco, estimado: !!c.estimado }));
+    const ativos = s.contas.filter(c => !c.naoConfere).map(c => ({ nome: c.tipo === 'poupanca' ? `${c.banco} · poupança` : c.banco, valor: r2(c.saldo), tipo: c.tipo === 'poupanca' ? 'poupanca' : 'conta', banco: c.banco, estimado: !!c.estimado }));
     const bens = (D.bens || []).filter(b => b && b.ativo !== false && Number(b.valor) > 0);
     for (const b of bens.filter(b => b.tipo !== 'divida')) ativos.push({ id: b.id, nome: b.nome, valor: r2(b.valor), tipo: TIPOS_BEM[b.tipo] ? b.tipo : 'outro', manual: true });
     const passivos = [];

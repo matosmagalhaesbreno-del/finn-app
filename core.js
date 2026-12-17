@@ -398,9 +398,14 @@
   function saldos(D) {
     const contas = (D.contas || []).filter(c => c.tipo === 'corrente' || c.tipo === 'poupanca').map(c => {
       const v = saldoAoVivo(D, c);
-      return v.novas ? { ...c, saldoOficial: c.saldo, saldo: v.saldo, estimado: true, novasDepois: v.novas } : c;
+      const x = v.novas ? { ...c, saldoOficial: c.saldo, saldo: v.saldo, estimado: true, novasDepois: v.novas } : c;
+      // Saldo negativo sem adiantamento/cheque especial em uso não fecha: o banco mandou um número atrasado
+      // (ex.: Itaú −1.062,01 com o adiantamento zerado). Mostra o aviso e não soma no total.
+      const ad = (D.contas || []).find(a => a.banco === c.banco && a.tipo === 'adiantamento');
+      if (x.saldo < 0 && ad && !(Number(ad.saldo) > 0)) return { ...x, naoConfere: true, saldoBanco: x.saldo };
+      return x;
     });
-    return { total: r2(soma(contas, c => c.saldo)), contas, estimado: contas.some(c => c.estimado), atualizado: contas.map(c => c.atualizadoEm).filter(Boolean).sort().pop() || null };
+    return { total: r2(soma(contas.filter(c => !c.naoConfere), c => c.saldo)), naoConfere: contas.filter(c => c.naoConfere), contas, estimado: contas.some(c => c.estimado), atualizado: contas.map(c => c.atualizadoEm).filter(Boolean).sort().pop() || null };
   }
 
   /* ---------- saldos de 31/12 (2.0): para a declaração do Imposto de Renda ---------- */

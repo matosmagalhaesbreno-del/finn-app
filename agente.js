@@ -342,7 +342,7 @@ COMO AGIR
 - Datas: hoje é ${hoje}. Os dados vão de ${ds ? ds.primeira + ' a ' + ds.ultima : '(sem dados)'}.
 
 DADOS ATUAIS
-- Saldo somado das contas: ${dinheiro(s.total)}${s.estimado ? ' (estimado ao vivo: o banco só atualiza o saldo oficial algumas vezes por mês)' : ''} (${s.contas.map(c => c.banco + ' ' + dinheiro(c.saldo)).join(', ') || 'sem contas'}).
+- Saldo somado das contas: ${dinheiro(s.total)}${s.estimado ? ' (estimado ao vivo: o banco só atualiza o saldo oficial algumas vezes por mês)' : ''} (${s.contas.map(c => c.banco + ' ' + (c.naoConfere ? 'a conferir (o banco mandou ' + dinheiro(c.saldoBanco) + ', que não fecha sem adiantamento em uso; fora do total)' : dinheiro(c.saldo))).join(', ') || 'sem contas'}).
 - Pode gastar hoje: ${podeTxt}
 - Cartões de crédito: ${cartoes || 'nenhum conectado'}.${anos ? `\n- Saldos guardados para o Imposto de Renda: ${anos}.` : ''}
 - Renda para planos: ${dinheiro(rb.valor)}/mês (${rb.fonte === 'informada' ? 'informada por ele' : 'detectada: salário, vendas e benefícios dos últimos 30 dias; confirme com ele se é fixa'}). Fontes cadastradas: ${(D.renda || []).map(r => r.nome + ' ' + dinheiro(r.valor) + (r.diaUtil ? ` (${r.diaUtil}º dia útil)` : r.dia ? ` (dia ${r.dia})` : '')).join('; ') || 'nenhuma'}. O salário pode ter comissão de vendas com valor ainda desconhecido: planeje só com o fixo e trate a comissão como extra quando cair.

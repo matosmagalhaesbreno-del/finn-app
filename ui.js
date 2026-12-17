@@ -6,7 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const PC = !!window.api;
-  const VERSAO = '2.2.1';
+  const VERSAO = '2.2.2';
   // módulos extras (ex.: a aba Contas) se registram aqui antes do ui.js rodar
   const EXT = window.FinnExt = window.FinnExt || {};
   for (const k of ['telas', 'folhas', 'acoes', 'titulos', 'icones']) EXT[k] = EXT[k] || {};
@@ -260,7 +260,7 @@
     const estadoBancos = PC && M.bancosAtualizando ? '<span class="giro"></span> Atualizando os bancos…'
       : !PC && M.pedidoBancos ? '<span class="giro"></span> Pedido enviado ao PC…'
       : ultimo ? `Bancos lidos ${esc(haQuanto(ultimo))}${s.estimado ? ' · ≈ saldo ao vivo' : ''}` : '';
-    const linhaBanco = c => `<div class="lin">${logoBanco(c.banco)}<span class="lin-txt"><b>${esc(c.tipo === 'poupanca' ? c.banco + ' · poupança' : c.banco)}</b><small>${porBanco[c.banco] ? 'lido ' + esc(haQuanto(porBanco[c.banco])) : c.tipo === 'poupanca' ? 'Poupança' : 'Conta corrente'}</small></span><span class="lin-val"${c.estimado ? ` title="${esc(`Saldo do banco de ${quando(c.atualizadoEm)} mais ${c.novasDepois} movimentaç${c.novasDepois === 1 ? 'ão' : 'ões'} que chegaram depois`)}"` : ''}>${c.estimado ? '≈\u00a0' : ''}${dinheiro(c.saldo)}</span></div>`;
+    const linhaBanco = c => `<div class="lin">${logoBanco(c.banco)}<span class="lin-txt"><b>${esc(c.tipo === 'poupanca' ? c.banco + ' · poupança' : c.banco)}</b><small>${c.naoConfere ? esc(`o ${c.banco} mandou ${dinheiro(c.saldoBanco)}, mas sem adiantamento em uso isso não fecha; confira no app do banco`) : porBanco[c.banco] ? 'lido ' + esc(haQuanto(porBanco[c.banco])) : c.tipo === 'poupanca' ? 'Poupança' : 'Conta corrente'}</small></span>${c.naoConfere ? '<span class="lin-val">a conferir</span>' : `<span class="lin-val"${c.estimado ? ` title="${esc(`Saldo do banco de ${quando(c.atualizadoEm)} mais ${c.novasDepois} movimentaç${c.novasDepois === 1 ? 'ão' : 'ões'} que chegaram depois`)}"` : ''}>${c.estimado ? '≈\u00a0' : ''}${dinheiro(c.saldo)}</span>`}</div>`;
     h += `<div class="col-fin">`;
     h += `<section class="grupo-sec saldo"><h2 class="sec">Saldo nas contas<span>${s.estimado ? '≈\u00a0' : ''}${dinheiro(s.total)}</span></h2>
       <div class="lista-ios">${s.contas.length ? s.contas.map(linhaBanco).join('') : `<div class="lin sem-ic"><span class="lin-txt"><b>Nenhuma conta conectada</b><small>${PC ? 'Conecte seus bancos em Ajustes' : 'Conecte os bancos pelo Jarvis do computador'}</small></span></div>`}</div>
@@ -648,7 +648,7 @@
 
   function blocoBancos() {
     const s = F.saldos(D);
-    const lista = s.contas.length ? `<div class="lista-simples">${s.contas.map(c => `<div class="ls-linha">${logoBanco(c.banco)}<div class="ls-txt"><b>${esc(c.banco)}</b><small>${c.atualizadoEm ? 'atualizado ' + quando(c.atualizadoEm) : ''}</small></div><span>${dinheiro(c.saldo)}</span></div>`).join('')}</div>` : '';
+    const lista = s.contas.length ? `<div class="lista-simples">${s.contas.map(c => `<div class="ls-linha">${logoBanco(c.banco)}<div class="ls-txt"><b>${esc(c.banco)}</b><small>${c.atualizadoEm ? 'atualizado ' + quando(c.atualizadoEm) : ''}</small></div><span>${c.naoConfere ? 'a conferir' : dinheiro(c.saldo)}</span></div>`).join('')}</div>` : '';
     if (!PC) return `${lista}<p class="muted pequeno">A conexão com os bancos fica no app do computador. Tudo o que ele puxar aparece aqui sozinho.</p>`;
     const b = M.belvo || {};
     if (M.belvoOcupado) return `${lista}<div class="progresso"><span class="giro"></span>${esc(M.belvoOcupado)}</div>`;
