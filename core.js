@@ -203,8 +203,55 @@
       const s = cands[0];
       if (s) { usados.add(s.id); s._estornada = e.id; e._estornoDe = s.id; }
     }
+    marcarInternas(D);
   }
-  const conta = t => !t.ignorar && t.categoria !== 'entre_contas' && !t._estornada && !t._estornoDe;
+
+  // Transferências entre suas próprias contas que o banco manda sem nome (ex.: Itaú "Pix enviado Pix enviado").
+  // Se o mesmo valor sai de um banco seu e entra em outro em até 2 dias, e o outro lado já é "entre suas contas"
+  // (ou também veio sem nome), as duas pontas são movimento interno: não contam como gasto nem como entrada.
+  const PALAVRAS_GENERICAS = /\b(PIX|ENVIADO|ENVIADA|RECEBIDO|RECEBIDA|TRANSFERENCIA|TRANSF|TED|DOC|ENTRE|CONTAS|MESMA|TITULARIDADE)\b|[-:./]/g;
+  const CATS_GENERICAS = ['pix_pessoas', 'pix_recebido', 'outros', 'outras_receitas'];
+  function generica(t) {
+    if (t.catManual || t.ignorar || !CATS_GENERICAS.includes(t.categoria)) return false;
+    if (!(t.op === 'PIX' || t.op === 'TED' || t.op === 'DOC' || t.belvoCat === 'Transfers' || /^(PIX|TED|DOC|TRANSF)/.test(norm(t.descricao)))) return false;
+    return !norm(t.descricao).replace(PALAVRAS_GENERICAS, '').trim();
+  }
+  function marcarInternas(D) {
+    for (const t of D.transacoes) { delete t._interna; delete t._internaPar; }
+    const porValor = new Map();
+    for (const t of D.transacoes) {
+      if (t.ignorar || t._estornada || t._estornoDe) continue;
+      if (t.categoria !== 'entre_contas' && !generica(t)) continue;
+      const k = cents(t.valor);
+      (porValor.get(k) || porValor.set(k, []).get(k)).push(t);
+    }
+    const usados = new Set();
+    const dist = (x, y) => Math.abs(difDias(x.data, y.data));
+    const parear = (a, maxDias, aceita) => (porValor.get(cents(a.valor)) || [])
+      .filter(b => b !== a && !usados.has(b.id) && b.tipo !== a.tipo && b.banco !== a.banco && aceita(b) && dist(a, b) <= maxDias)
+      .sort((x, y) => dist(a, x) - dist(a, y))[0];
+    const todos = [...porValor.values()].flat().sort((x, y) => x.data.localeCompare(y.data));
+    // 1) pares em que as duas pontas já são "entre suas contas" (só para não roubar o par de ninguém)
+    for (const a of todos) {
+      if (usados.has(a.id) || a.categoria !== 'entre_contas') continue;
+      const b = parear(a, 2, b => b.categoria === 'entre_contas');
+      if (b) { usados.add(a.id); usados.add(b.id); }
+    }
+    // 2) ponta sem nome casada com uma ponta "entre suas contas"
+    for (const a of todos) {
+      if (usados.has(a.id) || !generica(a)) continue;
+      const b = parear(a, 2, b => b.categoria === 'entre_contas');
+      if (b) { usados.add(a.id); usados.add(b.id); a._interna = true; a._internaPar = b.id; }
+    }
+    // 3) as duas pontas sem nome, em bancos diferentes, até 1 dia
+    for (const a of todos) {
+      if (usados.has(a.id) || !generica(a)) continue;
+      const b = parear(a, 1, b => generica(b));
+      if (b) { usados.add(a.id); usados.add(b.id); a._interna = b._interna = true; a._internaPar = b.id; b._internaPar = a.id; }
+    }
+  }
+  const interna = t => t.categoria === 'entre_contas' || !!t._interna;
+  const conta = t => !t.ignorar && !interna(t) && !t._estornada && !t._estornoDe;
 
   /* ---------- períodos e resumos ---------- */
   function noPeriodo(D, de, ate) { return D.transacoes.filter(t => t.data >= de && t.data <= ate); }
@@ -235,7 +282,7 @@
     const fix = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v / 100]));
     const entradas = soma(ent), saidas = soma(sai);
     const estornadas = ts.filter(t => t._estornada);
-    const entreContas = ts.filter(t => t.categoria === 'entre_contas' && !t.ignorar);
+    const entreContas = ts.filter(t => interna(t) && !t.ignorar);
     return {
       de, ate, dias: difDias(de, ate) + 1,
       entradas, saidas, resultado: r2(entradas - saidas),
@@ -576,7 +623,7 @@
 
   const API = {
     pad, isoDe, hoje, uid, norm, cents, soma, r2, esc, dinheiro, addDias, difDias, MESES, nomeMes, nomeMesCurto, dataBR, fimDoMes, mesAnterior, mesSeguinte,
-    GRUPOS, ORDEM_GRUPOS, CATS, CAT, grupoDe, perfil, categorizar, recategorizar, nomeCurto, chaveLoja, preparar, conta,
+    GRUPOS, ORDEM_GRUPOS, CATS, CAT, grupoDe, perfil, categorizar, recategorizar, nomeCurto, chaveLoja, preparar, conta, interna,
     noPeriodo, datasDisponiveis, mesesDisponiveis, resumo, resumoMes, resumo30, contasFixas, rendaMensal, rendaDetectada, saldos, saldoAoVivo,
     orcamentos, alertas, rendaBase, tipico30, avulsasGrandes, medias, projecao, planoSugerido, incorporar, digital, COLECOES, vazio, normaliza, csv,
     pascoa, feriados, ehDiaUtil, diaUtil, proximoPagamento, saldoAnual, dataDaRenda,

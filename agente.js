@@ -147,7 +147,7 @@
         const lim = Math.min(60, a.limite || 40);
         return {
           total_encontrado: ts.length, quantas_contam_nos_totais: ts.filter(F.conta).length, soma_saidas: F.soma(ts.filter(t => t.tipo === 'saida' && F.conta(t))), soma_entradas: F.soma(ts.filter(t => t.tipo === 'entrada' && F.conta(t))),
-          linhas: ts.slice(0, lim).map(t => `${t.data} | ${t.banco} | ${t.tipo === 'entrada' ? '+' : '-'}${t.valor.toFixed(2)} | ${t.descricao} | ${nomeCat(t.categoria)}${F.conta(t) ? '' : ' | (fora dos totais: ' + (t.categoria === 'entre_contas' ? 'entre contas' : t._estornada || t._estornoDe ? 'estornada' : 'ignorada') + ')'}${t.nota ? ' | nota: ' + t.nota : ''}`),
+          linhas: ts.slice(0, lim).map(t => `${t.data} | ${t.banco} | ${t.tipo === 'entrada' ? '+' : '-'}${t.valor.toFixed(2)} | ${t.descricao} | ${nomeCat(t.categoria)}${F.conta(t) ? '' : ' | (fora dos totais: ' + (F.interna(t) ? 'entre contas' : t._estornada || t._estornoDe ? 'estornada' : 'ignorada') + ')'}${t.nota ? ' | nota: ' + t.nota : ''}`),
         };
       }
       case 'contas_fixas': return F.contasFixas(D).map(f => ({ nome: f.nome, categoria: nomeCat(f.categoria), por_mes: f.porMes, ultimo_valor: f.ultimo, ultima_data: f.ultimaData, dia: f.dia, recorrente_em_varios_meses: f.recorrente }));

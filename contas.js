@@ -384,7 +384,7 @@
     const alvos = [...reais, ...previstas]
       .filter((i, k, arr) => i.status !== 'paga' && !(i.fatura && i.fatura.travada) && i.fixa && arr.findIndex(o => o.id === i.id) === k)
       .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
-    const saidas = (D.transacoes || []).filter(t => t.tipo === 'saida' && !t._estornada && !t.ignorar);
+    const saidas = (D.transacoes || []).filter(t => t.tipo === 'saida' && !t._estornada && !t.ignorar && !F.interna(t));
     for (const a of alvos) {
       const fx = a.fixa, real = !a.virtual;
       const de = addDias(a.vencimento, real ? -25 : -12), ate = addDias(a.vencimento, real ? 20 : 12);

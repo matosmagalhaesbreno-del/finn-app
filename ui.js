@@ -6,7 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const PC = !!window.api;
-  const VERSAO = '2.2.0';
+  const VERSAO = '2.2.1';
   // módulos extras (ex.: a aba Contas) se registram aqui antes do ui.js rodar
   const EXT = window.FinnExt = window.FinnExt || {};
   for (const k of ['telas', 'folhas', 'acoes', 'titulos', 'icones']) EXT[k] = EXT[k] || {};
@@ -372,8 +372,8 @@
   }
   function linhaTx(t) {
     const fora = !F.conta(t);
-    const marca = t.categoria === 'entre_contas' ? '<em class="tag">entre contas</em>' : t._estornada ? '<em class="tag">estornada</em>' : t._estornoDe ? '<em class="tag">estorno</em>' : t.ignorar ? '<em class="tag">ignorada</em>' : '';
-    return `<button class="tx ${fora ? 'fora' : ''}" data-acao="tx" data-v="${t.id}">${bolinha(t.categoria)}
+    const marca = F.interna(t) ? '<em class="tag">entre contas</em>' : t._estornada ? '<em class="tag">estornada</em>' : t._estornoDe ? '<em class="tag">estorno</em>' : t.ignorar ? '<em class="tag">ignorada</em>' : '';
+    return `<button class="tx ${fora ? 'fora' : ''}" data-acao="tx" data-v="${t.id}">${bolinha(F.interna(t) ? 'entre_contas' : t.categoria)}
       <div class="tx-txt"><b>${esc(F.nomeCurto(t.descricao))}</b><small>${esc((CAT[t.categoria] || {}).nome || '')} · ${esc(t.banco)} ${marca}</small></div>
       <span class="tx-valor ${t.tipo === 'entrada' ? 'verde' : ''}">${t.tipo === 'entrada' ? '+' : '−'}${dinheiro(t.valor)}</span></button>`;
   }
